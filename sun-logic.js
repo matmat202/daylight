@@ -151,6 +151,20 @@ export function yearLengths(year, place) {
   return out;
 }
 
+// Sunrise and sunset for every day of a year on the town's own clock, for the sun-times
+// chart: { rise, set } in minutes past that date's local midnight, or { polar } when the sun
+// stays up or down. Near the midnight sun a sunset can fall after midnight (set > 1440) and a
+// sunrise before it (rise < 0); the clock change shows as an hour's step.
+export function yearClock(year, place) {
+  const out = [];
+  const at = (ms, k) => wall(ms, place.tz).minute + 1440 * Math.sign(cmp(ymdIn(ms, place.tz), k));
+  for (let k = [year, 1, 1]; k[0] === year; k = addDays(k, 1)) {
+    const s = sunOn(k, place);
+    out.push(s.polar ? { polar: s.polar } : { rise: at(s.rise, k), set: at(s.set, k) });
+  }
+  return out;
+}
+
 // The longest and shortest days of a year: index into yearLengths and the length.
 export function extremes(lengths) {
   let lo = 0, hi = 0;

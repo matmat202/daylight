@@ -117,47 +117,105 @@ function moonLine(date, place, t) {
   return `${times} · ${phase}`;
 }
 
+const yearClocks = new Map();
+function sunTimesOf(place, y) {
+  const k = `${place.label}|${y}`;
+  if (!yearClocks.has(k)) yearClocks.set(k, L.yearClock(y, place));
+  return yearClocks.get(k);
+}
+
+// The year chart, in one of two views: 'times' (sunrise to sunset on the town's clock, the
+// band the sun is up) or 'length' (hours of daylight). It is drawn at the width it is shown,
+// so its labels stay 11px on a phone instead of shrinking with a fixed viewBox.
+const VIEW = 'daylight.view';
+let view = (() => { try { return localStorage.getItem(VIEW) === 'length' ? 'length' : 'times'; } catch { return 'times'; } })();
+const hourFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', timeZone: 'UTC' });
+const hourWord = (h) => h === 12 ? 'noon' : hourFmt.format(Date.UTC(2000, 0, 1, h));
+
 function drawChart() {
   const date = theDate(), y = date[0];
-  const W = 730, H = 240, top = 8, bot = 22, left = 30;
-  const X = (i) => left + (i / 365) * (W - left - 4);
-  const Y = (ms) => top + (1 - ms / DAY) * (H - top - bot);
+  const W = Math.max(280, Math.round($('chart').clientWidth || 730)), H = W < 500 ? 220 : 240;
+  const times = view === 'times', top = 8, bot = 22, left = times ? 46 : 30;
+  const PW = W - left - 4;
+  const X = (i) => left + (i / 365) * PW;
+  const Y = times ? (min) => top + (1 - min / 1440) * (H - top - bot) : (ms) => top + (1 - ms / DAY) * (H - top - bot);
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.setAttribute('role', 'img');
+  svg.dataset.view = view;
+  Object.assign(svg.dataset, { left, pw: PW, w: W, y0: Y(0), yTop: Y(times ? 1440 : DAY) }); // for test/shot.cjs to read values back off the chart
   const el = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); svg.append(e); return e; };
-  const main = yearOf(state.at, y);
-  el('rect', { class: 'night', x: left, y: top, width: W - left - 4, height: H - top - bot });
+  el('rect', { class: 'night', x: left, y: top, width: PW, height: H - top - bot });
   const line = (vals) => vals.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('');
-  el('path', { class: 'day', d: `${line(main)}L${X(main.length - 1).toFixed(1)},${Y(0)}L${X(0)},${Y(0)}Z` });
-  for (const h of [6, 12, 18]) {
-    el('line', { class: 'grid', x1: left, x2: W - 4, y1: Y(h * 3600e3), y2: Y(h * 3600e3) });
-    el('text', { x: left - 4, y: Y(h * 3600e3) + 4, 'text-anchor': 'end' }).textContent = `${h} h`;
+  // A sun-times line, lifted wherever the sun does not rise or set that day, or the time
+  // falls outside the day's 24 hours (after midnight it is the next column's business).
+  const edge = (days, key) => days.map((d, i) => {
+    const v = d.polar ? null : d[key];
+    if (v == null || v < 0 || v > 1440) return '';
+    const prev = days[i - 1], pv = prev && !prev.polar ? prev[key] : null;
+    return `${pv == null || pv < 0 || pv > 1440 ? 'M' : 'L'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`;
+  }).join('');
+  const lab = (x, yy, text, anchor) => { el('text', { x, y: yy, 'text-anchor': anchor || 'start' }).textContent = text; };
+  let main;
+  if (times) {
+    main = sunTimesOf(state.at, y);
+    // One column per day: the sun's span that day, plus whatever of last night's sunset
+    // ran past midnight into this date. A whole column for the midnight sun.
+    const cw = PW / 365 + 0.6, spans = [];
+    main.forEach((d, i) => {
+      const prev = main[i - 1];
+      if (d.polar === 'day') spans.push([i, 0, 1440]);
+      else if (!d.polar) {
+        spans.push([i, Math.max(0, d.rise), Math.min(1440, d.set)]);
+        if (prev && !prev.polar && prev.set > 1440) spans.push([i, 0, prev.set - 1440]);
+        if (d.rise < 0) spans.push([i, 1440 + d.rise, 1440]);
+      }
+    });
+    const d = spans.map(([i, a, z]) => `M${X(i).toFixed(2)},${Y(z).toFixed(1)}h${cw.toFixed(2)}V${Y(a).toFixed(1)}h${(-cw).toFixed(2)}Z`).join('');
+    el('path', { class: 'day', d });
+    for (const h of [6, 12, 18]) {
+      el('line', { class: 'grid', x1: left, x2: W - 4, y1: Y(h * 60), y2: Y(h * 60) });
+      lab(left - 4, Y(h * 60) + 4, hourWord(h), 'end');
+    }
+    el('path', { class: 'len', d: edge(main, 'rise') });
+    el('path', { class: 'len', d: edge(main, 'set') });
+    if (state.vs) { const v = sunTimesOf(state.vs, y); el('path', { class: 'len vs', d: edge(v, 'rise') }); el('path', { class: 'len vs', d: edge(v, 'set') }); }
+  } else {
+    main = yearOf(state.at, y);
+    el('path', { class: 'day', d: `${line(main)}L${X(main.length - 1).toFixed(1)},${Y(0)}L${X(0)},${Y(0)}Z` });
+    for (const h of [6, 12, 18]) {
+      el('line', { class: 'grid', x1: left, x2: W - 4, y1: Y(h * 3600e3), y2: Y(h * 3600e3) });
+      lab(left - 4, Y(h * 3600e3) + 4, `${h} h`, 'end');
+    }
+    el('path', { class: 'len', d: line(main) });
+    if (state.vs) el('path', { class: 'len vs', d: line(yearOf(state.vs, y)) });
   }
   for (let m = 1; m <= 12; m++) {
     const i = Math.round((Date.UTC(y, m - 1, 1) - Date.UTC(y, 0, 1)) / DAY);
-    el('text', { x: X(i) + 2, y: H - 6 }).textContent = 'JFMAMJJASOND'[m - 1];
+    lab(X(i) + 2, H - 6, 'JFMAMJJASOND'[m - 1]);
   }
-  el('path', { class: 'len', d: line(main) });
-  if (state.vs) el('path', { class: 'len vs', d: line(yearOf(state.vs, y)) });
   const di = Math.round((Date.UTC(date[0], date[1] - 1, date[2]) - Date.UTC(y, 0, 1)) / DAY);
   el('line', { class: 'now', x1: X(di), x2: X(di), y1: top, y2: H - bot });
-  svg.setAttribute('aria-label', `Hours of daylight through ${y} in ${state.at.label}${state.vs ? ` and ${state.vs.label}` : ''}`);
+  const who = `${state.at.label}${state.vs ? ` and ${state.vs.label}` : ''}`;
+  const title = times ? `Sunrise and sunset through ${y}` : `Hours of daylight through ${y}`;
+  svg.setAttribute('aria-label', `${title} in ${who}${times ? ', on each town\'s own clock' : ''}`);
   svg.addEventListener('click', (e) => {
     const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
     const m = svg.getScreenCTM(); if (!m) return;
     const q = p.matrixTransform(m.inverse());
-    const i = Math.max(0, Math.min(main.length - 1, Math.round(((q.x - left) / (W - left - 4)) * 365)));
+    const i = Math.max(0, Math.min(main.length - 1, Math.round(((q.x - left) / PW) * 365)));
     setDate(L.dayOfYear(y, i));
   });
   $('chart').replaceChildren(svg);
-  $('cTitle').textContent = `Hours of daylight through ${y}`;
+  $('cTitle').textContent = title;
+  for (const b of document.querySelectorAll('#views button')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
   $('key').replaceChildren();
   for (const [p, cls] of [[state.at, ''], [state.vs, 'vs']]) {
     if (!p) continue;
     const s = document.createElement('span'); const i = document.createElement('i'); if (cls) i.className = cls;
     s.append(i, p.label); $('key').append(s);
   }
+  if (times) { const s = document.createElement('span'); s.textContent = 'shaded: the sun is up'; $('key').append(s); }
 }
 
 function draw() {
@@ -225,6 +283,13 @@ function wire() {
   $('prev').addEventListener('click', () => setDate(L.addDays(theDate(), -1)));
   $('next').addEventListener('click', () => setDate(L.addDays(theDate(), 1)));
   $('today').addEventListener('click', () => setDate(null));
+  $('views').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-view]'); if (!b || b.dataset.view === view) return;
+    view = b.dataset.view; try { localStorage.setItem(VIEW, view); } catch { /* not kept */ }
+    drawChart();
+  });
+  let lastW = 0;
+  new ResizeObserver(() => { const w = $('chart').clientWidth; if (state.at && w && Math.abs(w - lastW) > 1) { lastW = w; drawChart(); } }).observe($('chart'));
   $('date').addEventListener('change', () => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec($('date').value);
     if (m) setDate([+m[1], +m[2], +m[3]]);

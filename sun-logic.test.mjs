@@ -235,6 +235,28 @@ const ty = L.yearLengths(2026, tromso);
 ok('Tromsø: weeks of 24 h and weeks of 0', ty.filter((v) => v === 86400e3).length > 50 && ty.filter((v) => v === 0).length > 40, [ty.filter((v) => v === 86400e3).length, ty.filter((v) => v === 0).length]);
 const sy = L.extremes(L.yearLengths(2026, CASES[4][2]));
 eq('Sydney: the longest day is in December', L.dayOfYear(2026, sy.longest)[1], 12);
+// --- the sun-times chart: rise and set on the town's clock, every day -----------------------
+// Each USNO case read back through yearClock: the minute past local midnight on its own date.
+const usnoWall = (iso, tz, date) => {
+  const ms = Date.parse(iso + ':00Z'), w = L.wall(ms, tz), k = L.ymdIn(ms, tz);
+  return w.minute + 1440 * (k.join() === date.join() ? 0 : Date.UTC(k[0], k[1] - 1, k[2]) < Date.UTC(date[0], date[1] - 1, date[2]) ? -1 : 1);
+};
+for (const [label, date, place, rise, set] of CASES) {
+  const d = L.yearClock(date[0], place)[Math.round((Date.UTC(...[date[0], date[1] - 1, date[2]]) - Date.UTC(date[0], 0, 1)) / 86400e3)];
+  ok(`yearClock, ${label}: sunrise on the town's clock`, Math.abs(d.rise - usnoWall(rise, place.tz, date)) <= 1, `${d.rise} vs ${usnoWall(rise, place.tz, date)}`);
+  ok(`yearClock, ${label}: sunset on the town's clock`, Math.abs(d.set - usnoWall(set, place.tz, date)) <= 1, `${d.set} vs ${usnoWall(set, place.tz, date)}`);
+}
+const lc = L.yearClock(2026, CASES[2][2]);  // London: 28 and 29 March, either side of the clocks going forward
+ok('yearClock: London sunrise steps an hour later when the clocks go forward', lc[87].rise - lc[86].rise > 55 && lc[87].rise - lc[86].rise < 60, [lc[86].rise, lc[87].rise]);
+eq('yearClock: London, 29 March, 6:43 sunrise (USNO 05:43 UTC + BST)', lc[87].rise, 6 * 60 + 43);
+const tc = L.yearClock(2026, tromso);
+eq('yearClock: polar days where yearLengths has 0 or 24 h', tc.map((d) => d.polar || null), ty.map((v) => v === 86400e3 ? 'day' : v === 0 ? 'night' : null));
+// Tromsø, 17 May: the sun sets after midnight, so the evening runs past 24:00 of the 17th
+const may17 = L.sunOn([2026, 5, 17], tromso);
+eq('yearClock: a sunset after midnight counts past 1440', tc[136].set, L.wall(may17.set, 'Europe/Oslo').minute + 1440);
+ok('yearClock: ...and is late, not early', tc[136].set > 1440 && tc[136].rise > 0 && tc[136].rise < 180, JSON.stringify(tc[136]));
+eq('yearClock: a leap year has 366 days', L.yearClock(2028, pa).length, 366);
+
 // Weeks of 24 h at Tromsø tie: the longest day is the first of them, and so is the shortest.
 eq('extremes: the first of a tie', L.extremes([1, 1, 3, 3, 2]), { longest: 2, shortest: 0 });
 
