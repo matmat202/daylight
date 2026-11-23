@@ -199,14 +199,9 @@ function drawChart() {
   const who = `${state.at.label}${state.vs ? ` and ${state.vs.label}` : ''}`;
   const title = times ? `Sunrise and sunset through ${y}` : `Hours of daylight through ${y}`;
   svg.setAttribute('aria-label', `${title} in ${who}${times ? ', on each town\'s own clock' : ''}`);
-  svg.addEventListener('click', (e) => {
-    const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
-    const m = svg.getScreenCTM(); if (!m) return;
-    const q = p.matrixTransform(m.inverse());
-    const i = Math.max(0, Math.min(main.length - 1, Math.round(((q.x - left) / PW) * 365)));
-    setDate(L.dayOfYear(y, i));
-  });
+  svg.dataset.days = main.length;
   $('chart').replaceChildren(svg);
+  readout(date);
   $('cTitle').textContent = title;
   for (const b of document.querySelectorAll('#views button')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
   $('key').replaceChildren();
@@ -216,6 +211,42 @@ function drawChart() {
     s.append(i, p.label); $('key').append(s);
   }
   if (times) { const s = document.createElement('span'); s.textContent = 'shaded: the sun is up'; $('key').append(s); }
+}
+
+// Under the chart, the marked day's times for each town: on a phone the cards are scrolled
+// away by the time a finger is on the chart, so without this a tap only moves a line.
+function readout(date) {
+  const towns = [[state.at, ''], ...(state.vs ? [[state.vs, 'vs']] : [])];
+  const names = L.readoutNames(state.at.label, state.vs && state.vs.label);
+  const day = document.createElement('b'); day.textContent = `${L.dateWords(date)} ${date[0]}`;
+  const rows = towns.map(([p, cls], k) => {
+    const row = document.createElement('span'), i = document.createElement('i'); if (cls) i.className = cls;
+    const t = (ms) => (ms == null ? '—' : L.clock(ms, p.tz));
+    row.append(i, `${names[k]}: `, L.readoutWords(L.sunOn(date, p), t));
+    return row;
+  });
+  $('readout').replaceChildren(day, ...rows);
+}
+
+// A tap on the chart picks that day; a finger dragged along it runs through the year. The
+// listeners sit on #chart, not the svg, because every step redraws the svg under the finger.
+function chartDay(e) {
+  const svg = $('chart').querySelector('svg'), m = svg && svg.getScreenCTM(); if (!m) return null;
+  const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+  const q = p.matrixTransform(m.inverse()), d = svg.dataset;
+  return Math.max(0, Math.min(d.days - 1, Math.round(((q.x - d.left) / d.pw) * 365)));
+}
+function scrubTo(e) {
+  const i = chartDay(e); if (i == null) return;
+  const k = L.dayOfYear(theDate()[0], i);
+  if (iso(k) !== iso(theDate())) setDate(k);
+}
+function wireChart() {
+  const c = $('chart'); let held = null;
+  c.addEventListener('click', scrubTo);
+  c.addEventListener('pointerdown', (e) => { if (e.button) return; held = e.pointerId; try { c.setPointerCapture(held); } catch { /* synthetic */ } scrubTo(e); });
+  c.addEventListener('pointermove', (e) => { if (e.pointerId === held) scrubTo(e); });
+  for (const ev of ['pointerup', 'pointercancel']) c.addEventListener(ev, (e) => { if (e.pointerId === held) held = null; });
 }
 
 function draw() {
@@ -280,6 +311,7 @@ function wire() {
   $('addVs').addEventListener('click', () => { $('vsRow').hidden = false; $('addVs').hidden = true; $('vs').focus(); });
   $('dropVs').addEventListener('click', () => { state.vs = null; $('vs').value = ''; $('vsRow').hidden = true; $('addVs').hidden = false; draw(); });
   $('nearMe').addEventListener('click', nearMe);
+  wireChart();
   $('prev').addEventListener('click', () => setDate(L.addDays(theDate(), -1)));
   $('next').addEventListener('click', () => setDate(L.addDays(theDate(), 1)));
   $('today').addEventListener('click', () => setDate(null));

@@ -57,7 +57,7 @@ button{cursor:pointer;color:var(--accent);font-weight:600}
 .more{font-size:13px;color:var(--ink-2);margin:10px 0 0;line-height:1.5;max-width:65ch}
 .card.vs{border-color:var(--vs)}
 .card.vs h2{color:var(--vs)}
-#chart svg{display:block;width:100%;height:auto;touch-action:manipulation;cursor:pointer}
+#chart svg{display:block;width:100%;height:auto;touch-action:pan-y;cursor:pointer}
 #chart .night{fill:var(--night);opacity:.14}
 #chart .day{fill:var(--sun-2)}
 #chart .len{fill:none;stroke:var(--sun);stroke-width:2.2;vector-effect:non-scaling-stroke}
@@ -68,6 +68,10 @@ button{cursor:pointer;color:var(--accent);font-weight:600}
 .key{display:flex;gap:14px;font-size:12px;color:var(--ink-2);margin:6px 2px 0;flex-wrap:wrap}
 .key i{display:inline-block;width:16px;height:3px;vertical-align:3px;margin-right:5px;background:var(--sun)}
 .key i.vs{background:var(--vs)}
+.readout{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px;margin:8px 2px 0;font-variant-numeric:tabular-nums}
+.readout b{flex-basis:100%;font-weight:600}
+.readout i{display:inline-block;width:16px;height:3px;vertical-align:4px;margin-right:6px;background:var(--sun)}
+.readout i.vs{background:var(--vs)}
 footer{font-size:12px;color:var(--ink-2);line-height:1.5;margin:18px 2px 8px}
 [hidden]{display:none!important}
 @media (max-width:560px){.facts{grid-template-columns:repeat(2,1fr)}}
@@ -147,6 +151,7 @@ input,select,textarea{font-size:16px!important}
     <div class="views" id="views" role="group" aria-label="Chart shows">
       <button type="button" data-view="times" aria-pressed="true">Sunrise &amp; sunset</button><button type="button" data-view="length" aria-pressed="false">Day length</button></div></div>
   <div id="chart"></div>
+  <p class="readout" id="readout" aria-live="polite"></p>
   <div class="key" id="key"></div>
 </section>
 

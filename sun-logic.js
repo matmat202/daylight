@@ -277,6 +277,22 @@ export function clockExtremeWords(ex, t) {
   return `${one('Earliest sunset', ex.set, 'evening')} ${one('Latest sunrise', ex.rise, 'morning')}`;
 }
 
+// The readout under the year chart, for the day its marker is on: "sunrise 6:03 AM · sunset
+// 8:08 PM · 14 h 05 min". On a phone the day's card is scrolled away when the chart is tapped.
+export function readoutWords(s, t) {
+  if (s.polar === 'day') return 'midnight sun: the sun does not set';
+  if (s.polar === 'night') return 'polar night: the sun does not rise';
+  return `sunrise ${t(s.rise)} · sunset ${t(s.set)} · ${hm(s.length)}`;
+}
+
+// Names for the readout's rows: the town alone ("Palo Alto"), unless both rows would then
+// read the same (Portland, Oregon against Portland, Maine), when the full labels are kept.
+export function readoutNames(a, b) {
+  const short = (l) => l.split(', ')[0];
+  if (b == null) return [short(a)];
+  return short(a) === short(b) ? [a, b] : [short(a), short(b)];
+}
+
 // ---- places: [name, admin1, country, lat, lon, pop, tzIndex, near?], most populous first --
 // `near` is there only when a bigger town already has this label (two Hayes in England):
 // build.py names the nearest town, so every label, and every ?at= link, is one town.

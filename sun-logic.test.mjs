@@ -308,6 +308,21 @@ eq('earliest sunset and latest sunrise in words', L.clockExtremeWords(cpa, (ms) 
 eq('a run of days before a clock change reads "until"', L.clockExtremeWords({ set: { ms: 0, first: [2026, 4, 3], last: [2026, 4, 4], clocks: { dir: 'back', when: 'before' } }, rise: { ms: 0, first: [2026, 3, 8], last: [2026, 3, 8], clocks: { dir: 'forward', when: 'after' } } }, () => 'T'),
   'Earliest sunset: T, 3–4 April, until the clocks go back. Latest sunrise: T, 8 March, the first morning after the clocks go forward.');
 
+// The readout under the year chart: USNO's Palo Alto solstice (5:48 AM, 8:33 PM) through it,
+// and Tromsø's midnight sun and polar night said in words rather than as dashes.
+{
+  const P = { lat: 37.442, lon: -122.143, tz: 'America/Los_Angeles' }, T = { lat: 69.6496, lon: 18.956, tz: 'Europe/Oslo' };
+  const t = (tz) => (ms) => (ms == null ? '—' : L.clock(ms, tz, 'en-US'));
+  eq('readout: Palo Alto, 21 June', L.readoutWords(L.sunOn([2026, 6, 21], P), t(P.tz)).replace(/[  ]/g, ' '), 'sunrise 5:48 AM · sunset 8:33 PM · 14 h 45 min');
+  eq('readout: Palo Alto, 21 December', L.readoutWords(L.sunOn([2026, 12, 21], P), t(P.tz)).replace(/[  ]/g, ' '), 'sunrise 7:19 AM · sunset 4:54 PM · 9 h 35 min');
+  eq('readout: Tromsø, midnight sun', L.readoutWords(L.sunOn([2026, 6, 21], T), t(T.tz)), 'midnight sun: the sun does not set');
+  eq('readout: Tromsø, polar night', L.readoutWords(L.sunOn([2026, 12, 21], T), t(T.tz)), 'polar night: the sun does not rise');
+  eq('readout names: one town, short', L.readoutNames('Palo Alto, California, United States'), ['Palo Alto']);
+  eq('readout names: two towns, short', L.readoutNames('Palo Alto, California, United States', 'Tromsø, Troms og Finnmark, Norway'), ['Palo Alto', 'Tromsø']);
+  eq('readout names: two Portlands keep their full labels', L.readoutNames('Portland, Oregon, United States', 'Portland, Maine, United States'), ['Portland, Oregon, United States', 'Portland, Maine, United States']);
+  eq('readout names: a (near X) town keeps its hint', L.readoutNames('Hayes (near Southall), England, United Kingdom', 'Hayes, England, United Kingdom'), ['Hayes (near Southall)', 'Hayes']);
+}
+
 // --- words -------------------------------------------------------------------------------
 eq('hours and minutes', [L.hm(53098e3), L.hm(0), L.hm(86400e3)], ['14\u00a0h 45\u00a0min', '0\u00a0h 00\u00a0min', '24\u00a0h 00\u00a0min']);
 eq('change since yesterday', [L.delta(151e3), L.delta(-64e3), L.delta(4e3), L.delta(0)], ['+2\u00a0min 31\u00a0s', '−1\u00a0min 4\u00a0s', '+4\u00a0s', '±0\u00a0s']);
