@@ -200,7 +200,11 @@ function drawChart() {
   const title = times ? `Sunrise and sunset through ${y}` : `Hours of daylight through ${y}`;
   svg.setAttribute('aria-label', `${title} in ${who}${times ? ', on each town\'s own clock' : ''}`);
   svg.dataset.days = main.length;
-  $('chart').replaceChildren(svg);
+  const c = $('chart');
+  c.setAttribute('aria-label', `${svg.getAttribute('aria-label')}. Arrow keys move a day, Page Up and Page Down a week`);
+  Object.entries({ 'aria-valuemin': 1, 'aria-valuemax': main.length, 'aria-valuenow': di + 1, 'aria-valuetext': `${L.dateWords(date)} ${y}` })
+    .forEach(([k, v]) => c.setAttribute(k, v));
+  c.replaceChildren(svg);
   readout(date);
   $('cTitle').textContent = title;
   for (const b of document.querySelectorAll('#views button')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
@@ -247,6 +251,16 @@ function wireChart() {
   c.addEventListener('pointerdown', (e) => { if (e.button) return; held = e.pointerId; try { c.setPointerCapture(held); } catch { /* synthetic */ } scrubTo(e); });
   c.addEventListener('pointermove', (e) => { if (e.pointerId === held) scrubTo(e); });
   for (const ev of ['pointerup', 'pointercancel']) c.addEventListener(ev, (e) => { if (e.pointerId === held) held = null; });
+  // The keyboard moves the marker too: the chart is a slider over the days of its year.
+  c.addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const k = theDate(), y = k[0];
+    const to = { ArrowRight: L.addDays(k, 1), ArrowUp: L.addDays(k, 1), ArrowLeft: L.addDays(k, -1), ArrowDown: L.addDays(k, -1),
+      PageUp: L.addDays(k, 7), PageDown: L.addDays(k, -7), Home: [y, 1, 1], End: [y, 12, 31] }[e.key];
+    if (!to) return;
+    e.preventDefault();
+    if (iso(to) !== iso(k)) setDate(to);
+  });
 }
 
 function draw() {

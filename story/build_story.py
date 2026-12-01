@@ -132,10 +132,30 @@ def main():
             "median": wmedian([(t[k], t[1]) for t in rows]) / 10,
             "min": min(t[k] for t in rows) / 10, "max": max(t[k] for t in rows) / 10,
         }
+    # The tz facts this build used, so the page's own Intl can be held to them: per zone
+    # index, a flat [hourIndex, offsetMinutes, ...] of every change, hourIndex counted from
+    # 00:00 UTC on 1 January. 554 records over 356 zones in 2026. Python reads the system
+    # tz database and the page's Intl reads whatever its runtime bundles, and the two can be
+    # releases apart: on 2026-11-30 this box had system tzdata 2026f, in which Cuba keeps DST
+    # past the autumn of 2026, while Node 24's bundled ICU (tz 2026c) still turns the clocks
+    # back on 2026-11-01 -- 10 minutes of mean noon for all 123 Cuban towns.
+    # story.test.mjs names any such disagreement instead of blaming the sun for it.
+    tz = []
+    for z in range(len(Z)):
+        hours = offs.get(z)
+        rec, prev = [], None
+        if hours is not None:
+            for di, day in enumerate(hours):
+                for h, o in enumerate(day):
+                    if o != prev:
+                        rec += [di * 24 + h, int(o)]
+                        prev = o
+        tz.append(rec)
     out = {
         "source": D["source"] + ", as the page ships it in site/data/places.json; zones from the IANA tz database",
         "year": YEAR,
         "countries": countries,
+        "tz": tz,
         "rows": [{"key": k, "label": lab, "col": col, "sel": (list(sel) if isinstance(sel, tuple) else sel)} for k, lab, col, sel in ROWS],
         "towns": towns,
         "check": check,
