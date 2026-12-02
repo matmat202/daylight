@@ -440,6 +440,30 @@ if (existsSync(f)) {
   const near = (lat, lon) => { const r = L.nearest(D.places, lat, lon); return [L.placeLabel(r[0]), Math.round(r[1] * 10) / 10]; };
   eq('shipped: nearest to Stanford\'s Main Quad', near(37.4275, -122.1697), ['Palo Alto, California, United States', 2.9]);
   eq('shipped: nearest east of the date line in Fiji', near(-16.5, -179.95)[0], 'Labasa, Northern, Fiji');
+  // A point too small for the list. USNO rstt oneday, fetched 2026-12-02: Old Faithful
+  // (44.46, -110.83) tz=-7 rises 07:41, sets 16:45, civil 07:08-17:17; McMurdo (-77.85,
+  // 166.67) is continuously up on 2 Dec; on 20 Feb (tz=13) it rises 02:46, and the set after
+  // that day's noon is the one USNO lists under 21 Feb, 01:00.
+  const of = L.placeAt(D.places, D.zones, 44.4612, -110.8281);
+  eq('point: rounded to 0.01 deg, labelled without a comma', [of.label, of.lat, of.lon], ['44.46\u00b0\u00a0N 110.83\u00b0\u00a0W', 44.46, -110.83]);
+  eq('point: Old Faithful keeps mountain time from the nearest town', [of.tz, of.zoneFrom.label, Math.round(of.zoneFrom.km)], ['America/Boise', 'Rexburg, Idaho, United States', 104]);
+  const ofs = L.sunOn([2026, 12, 2], of), ofl = L.lightOn([2026, 12, 2], of);
+  atMin('point: Old Faithful sunrise', ofs.rise, '2026-12-02T14:41');
+  atMin('point: Old Faithful sunset', ofs.set, '2026-12-02T23:45');
+  atMin('point: Old Faithful first light', ofl.first, '2026-12-02T14:08');
+  atMin('point: Old Faithful last light', ofl.last, '2026-12-03T00:17');
+  eq('point: its clock reads the local time', [L.clock(ofs.rise, of.tz), L.clock(ofs.set, of.tz)].map((x) => x.replace(/[\u00a0\u202f]/g, ' ')), ['7:41 AM', '4:45 PM']);
+  const mc = L.placeAt(D.places, D.zones, ...Object.values(L.parseCoords('77.85 S, 166.67 E')));
+  eq('point: McMurdo keeps New Zealand time', mc.tz, 'Pacific/Auckland');
+  eq('point: McMurdo has the midnight sun on 2 December', L.sunOn([2026, 12, 2], mc).polar, 'day');
+  const mf = L.sunOn([2026, 2, 20], mc);
+  eq('point: McMurdo on 20 February sets and rises again', mf.polar, null);
+  atMin('point: McMurdo sunrise 20 Feb', mf.rise, '2026-02-19T13:46');
+  atMin('point: McMurdo sunset after 20 Feb\'s noon (01:00 on the 21st)', mf.set, '2026-02-20T12:00');
+  const tm = (ms) => L.clock(ms, mc.tz).replace(/[\u00a0\u202f]/g, ' ');
+  eq('point: that sunset says its date', L.clockOn(mf.set, [2026, 2, 20], mc.tz, tm), '1:00 AM on 21\u00a0February');
+  eq('point: a link of the label finds the same spot', L.parseCoords(mc.label), { lat: -77.85, lon: 166.67 });
+  eq('point: east of the date line keeps Fiji time', L.placeAt(D.places, D.zones, -16.5, -179.95).tz, 'Pacific/Fiji');
   // Links typed by hand: the whole name finds the biggest such town; a fragment finds nothing.
   const link = (q) => { const p = L.placeForLink(D.places, q); return p && L.placeLabel(p); };
   eq('link: the full label', link('Apia, Tuamasaga, Samoa'), 'Apia, Tuamasaga, Samoa');
@@ -495,6 +519,49 @@ if (existsSync(f)) {
   // a name that only STARTS a town's name is not enough -- "?at=Lon" must not open London
   eq('placeForLink refuses a bare prefix, so a typo is visible', L.placeForLink(places, 'Lon'), null);
   eq('placeForLink of no label is nothing', [L.placeForLink(places, ''), L.placeForLink(places, null)], [null, null]);
+}
+
+// --- a time dated when it is not on the day shown ---------------------------------------------
+// USNO rstt, Tromsø tz=2, fetched 2026-12-02: 16 May rises 01:32 and has NO set that date;
+// 17 May lists Set 00:03 -- the sunset after 16 May's noon falls on the 17th.
+{
+  const tr = { lat: 69.6496, lon: 18.956, tz: 'Europe/Oslo' };
+  const s = L.sunOn([2026, 5, 16], tr);
+  atMin('Tromsø 16 May: sunrise', s.rise, '2026-05-15T23:32');
+  atMin('Tromsø 16 May: sunset, after midnight', s.set, '2026-05-16T22:03');
+  const t = (ms) => (ms == null ? '—' : L.clock(ms, tr.tz).replace(/[\u00a0\u202f]/g, ' '));
+  const on = (ms, d) => L.clockOn(ms, d, tr.tz, t);
+  eq('clockOn: a sunset past midnight names its date', on(s.set, [2026, 5, 16]), '12:03 AM on 17\u00a0May');
+  eq('clockOn: a sunrise on the day shown is bare', on(s.rise, [2026, 5, 16]), '1:32 AM');
+  eq('clockOn: a time the day before names it', on(s.rise, [2026, 5, 17]), '1:32 AM on 16\u00a0May');
+  eq('clockOn: a time in another year names the year', on(Date.UTC(2027, 0, 1, 0, 30), [2026, 12, 31]), '1:30 AM on 1\u00a0January\u00a02027');
+  eq('clockOn: nothing stays nothing', on(null, [2026, 5, 16]), '—');
+  const rw = L.readoutWords(s, (ms) => on(ms, [2026, 5, 16])).replace(/[\u00a0\u202f]/g, ' ');
+  eq('readout: the after-midnight sunset is dated', rw, 'sunrise 1:32 AM · sunset 12:03 AM on 17 May · 22 h 31 min');
+}
+
+// --- a point typed as coordinates ---------------------------------------------------------
+{
+  const c = (q) => L.parseCoords(q);
+  eq('coords: signed, comma', c('-77.85, 166.67'), { lat: -77.85, lon: 166.67 });
+  eq('coords: signed, space', c('-77.85 166.67'), { lat: -77.85, lon: 166.67 });
+  eq('coords: hemisphere letters', c('77.85 S 166.67 E'), { lat: -77.85, lon: 166.67 });
+  eq('coords: degree signs, no spaces', c('37.44°N, 122.16°W'), { lat: 37.44, lon: -122.16 });
+  eq('coords: lower-case letters', c('33.87 s 151.21 e'), { lat: -33.87, lon: 151.21 });
+  eq('coords: a typographic minus', c('\u221233.87, 151.21'), { lat: -33.87, lon: 151.21 });
+  eq('coords: plus signs', c('+10, +20'), { lat: 10, lon: 20 });
+  eq('coords: the edges', [c('90, 180'), c('-90, -180')], [{ lat: 90, lon: 180 }, { lat: -90, lon: -180 }]);
+  eq('coords: past the edges', [c('90.01, 0'), c('0, 180.01'), c('91 S 0 E')], [null, null, null]);
+  eq('coords: a sign and a letter refused', [c('-77.85 S 166.67 E'), c('77.85 N -166.67 W')], [null, null]);
+  eq('coords: latitude letter in the longitude slot refused', c('77.85 E 166.67 N'), null);
+  eq('coords: not a town name', [c('6th of October'), c('12'), c('London'), c(''), c(null)], [null, null, null, null, null]);
+  eq('coordLabel: hemispheres', [L.coordLabel(-77.85, 166.67), L.coordLabel(37.4, -122.16)], ['77.85\u00b0\u00a0S 166.67\u00b0\u00a0E', '37.40\u00b0\u00a0N 122.16\u00b0\u00a0W']);
+  eq('coordLabel: the readout\'s short name is the whole point', L.readoutNames(L.coordLabel(1, 2))[0], L.coordLabel(1, 2));
+  const pl2 = (name, lat, lon, tz) => [name, '', 'X', lat, lon, 1, tz];
+  const pts = L.placeAt([pl2('Far', 0, 10, 0), pl2('Near', 1, 1, 1)], ['Zone/Far', 'Zone/Near'], 0.004, -0.004);
+  eq('placeAt: the nearest town gives the zone', [pts.tz, pts.zoneFrom.label], ['Zone/Near', 'Near, X']);
+  eq('placeAt: -0 rounds to 0, so the label says N and E', [pts.lat, pts.lon, pts.label], [0, 0, L.coordLabel(0, 0)]);
+  eq('placeAt: an empty list is nothing', L.placeAt([], [], 0, 0), null);
 }
 
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);

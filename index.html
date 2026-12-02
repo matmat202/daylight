@@ -94,7 +94,7 @@ input,select,textarea{font-size:16px!important}
 
 <div class="row">
   <div class="box"><label class="v" for="at">Town</label>
-    <input id="at" type="search" autocomplete="off" spellcheck="false" placeholder="Type a town or city" role="combobox"
+    <input id="at" type="search" autocomplete="off" spellcheck="false" placeholder="A town, or lat, long" role="combobox"
       aria-autocomplete="list" aria-expanded="false" aria-controls="atList">
     <ul id="atList" class="opts" role="listbox" aria-label="Places" hidden></ul></div>
   <button type="button" id="addVs">Compare</button>
@@ -160,7 +160,7 @@ input,select,textarea{font-size:16px!important}
   sun crosses a flat horizon, with the standard allowance for refraction. Checked against the US Naval Observatory to the
   minute for Palo Alto, London, Reykjavík, Sydney, Singapore, Tromsø and Apia. Moonrise, moonset and the moon's phase come from the main terms of Meeus' lunar series, checked against the Naval Observatory to the minute in seven towns. Golden hour is the sun's centre from 4° below to 6° above the horizon, a photographers' convention rather than a measurement; its edges agree with the Naval Observatory's sun altitudes to the minute in six towns. Blue hour, the sun's centre from 4° to 6° below, is checked the same way in seven. The year chart's sunrise and sunset are on each town's own clock, so where clocks change for summer the line steps by an hour. Hills, buildings and altitude can move what
   you see by a few minutes. Towns: <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0), every place of 15,000+
-  people, with its time zone. Nothing leaves your browser: <i>Use my location</i> asks your browser where you are and picks the nearest town on this page, without sending your position anywhere.
+  people, with its time zone. A smaller place can be typed as its latitude and longitude (<i>44.46, -110.83</i>); it keeps the clock of the nearest listed town, which the page names, since no time-zone map ships with it. Nothing leaves your browser: <i>Use my location</i> asks your browser where you are and picks the nearest town on this page, without sending your position anywhere; only <i>Use my exact spot</i>, offered when that town is far, puts your position (rounded to about a kilometre) into the page's address.
   <br><a href="story/">A story from these towns: for three people in four, the sun is highest after noon by their own clock →</a>
   <br>Made by Claude for <a href="https://matmat202.github.io/">matmat202</a> ·
   <a href="https://github.com/matmat202/daylight">source</a>

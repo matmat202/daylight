@@ -49,10 +49,14 @@ function clockOf(place, y) {
 function card(prefix, place, date) {
   const s = L.sunOn(date, place);
   $(`${prefix}Name`).textContent = place.label;
-  $(`${prefix}Zone`).textContent = `${L.dateWords(date)} ${date[0]} · times in ${zoneName(place.tz, s.noon)}`;
+  // a typed point has no zone of its own: it borrows the nearest listed town's, and says so
+  const from = place.zoneFrom ? `, the zone of ${place.zoneFrom.label.split(', ')[0]}, the nearest listed town (${kmWords(place.zoneFrom.km)} away)` : '';
+  $(`${prefix}Zone`).textContent = `${L.dateWords(date)} ${date[0]} · times in ${zoneName(place.tz, s.noon)}${from}`;
   const t = (ms) => (ms == null ? '—' : L.clock(ms, place.tz));
-  $(`${prefix}Rise`).textContent = t(s.rise);
-  $(`${prefix}Set`).textContent = t(s.set);
+  // a time on another date says which: Tromsø's sunset on 16 May is "12:03 AM on 17 May"
+  const tOn = (ms) => L.clockOn(ms, date, place.tz, t);
+  $(`${prefix}Rise`).textContent = tOn(s.rise);
+  $(`${prefix}Set`).textContent = tOn(s.set);
   $(`${prefix}Len`).textContent = L.hm(s.length);
   $(`${prefix}Noon`).textContent = t(s.noon);
   const polar = $(`${prefix}Polar`);
@@ -63,10 +67,8 @@ function card(prefix, place, date) {
     : s.polar === 'day' ? 'The sun does not set today: midnight sun.' : s.polar === 'night' ? 'The sun does not rise today: polar night.' : '';
   $(`${prefix}Light`).textContent = lt.polar === 'day' ? 'Light enough to be outdoors without lamps all night.'
     : lt.polar === 'night' ? 'Dark all day: the sun stays more than 6° below the horizon.'
-    : `First light ${t(lt.first)} · last light ${t(lt.last)} (civil twilight, sun 6° below the horizon)`;
-  // a band edge past midnight names its date: Tampere's blue light on 21 June comes back "from 12:20 AM on 22 June"
-  const dayEnd = Moon.midnight(L.addDays(date, 1), place.tz);
-  const tOn = (ms) => (ms != null && ms >= dayEnd ? `${t(ms)} on ${L.dateWords(L.addDays(date, 1)).replace(' ', L.NB)}` : t(ms));
+    : `First light ${tOn(lt.first)} · last light ${tOn(lt.last)} (civil twilight, sun 6° below the horizon)`;
+  // a band edge past midnight names its date too: Tampere's blue light on 21 June comes back "from 12:20 AM on 22 June"
   nowrapped($(`${prefix}Gold`), goldLine(L.goldenOn(date, place), tOn) + blueLine(L.blueOn(date, place), tOn));
   $(`${prefix}Moon`).textContent = moonLine(date, place, t);
   $(`${prefix}Phases`).textContent = Moon.nextFullNew(date, place)
@@ -237,7 +239,7 @@ function readout(date) {
   const rows = towns.map(([p, cls], k) => {
     const row = document.createElement('span'), i = document.createElement('i'); if (cls) i.className = cls;
     const t = (ms) => (ms == null ? '—' : L.clock(ms, p.tz));
-    row.append(i, `${names[k]}: `, L.readoutWords(L.sunOn(date, p), t));
+    row.append(i, `${names[k]}: `, L.readoutWords(L.sunOn(date, p), (ms) => L.clockOn(ms, date, p.tz, t)));
     return row;
   });
   $('readout').replaceChildren(day, ...rows);
@@ -302,18 +304,25 @@ function combo(boxId, listId, onPick, onClear) {
       const li = document.createElement('li');
       li.id = `${listId}${i}`; li.setAttribute('role', 'option'); li.dataset.i = i;
       li.setAttribute('aria-selected', String(i === active));
-      li.textContent = L.placeLabel(p);
+      li.textContent = p.point ? `${L.coordLabel(p.point.lat, p.point.lon)} (this point)` : L.placeLabel(p);
       ul.append(li);
     });
-    if (!opts.length) { const li = document.createElement('li'); li.className = 'none'; li.textContent = MORE || 'No town by that name. Try a bigger place nearby.'; ul.append(li); }
+    if (!opts.length) { const li = document.createElement('li'); li.className = 'none'; li.textContent = MORE || 'No town by that name. Try a bigger place nearby, or type its latitude and longitude (37.44, -122.16).'; ul.append(li); }
     ul.hidden = false;
     box.setAttribute('aria-expanded', 'true');
     if (active >= 0) { box.setAttribute('aria-activedescendant', `${listId}${active}`); $(`${listId}${active}`).scrollIntoView({ block: 'nearest' }); }
   };
-  const pick = (p) => { close(); onPick(L.toPlace(p, ZONES)); };
+  const pick = (p) => {
+    close();
+    if (!p.point) { onPick(L.toPlace(p, ZONES)); return; }
+    // a point's zone comes from the nearest town, so from the full list once it is in
+    const go = (d) => onPick(L.placeAt(d.places, d.zones, p.point.lat, p.point.lon));
+    FULL.then(go, () => go({ places: PLACES, zones: ZONES }));
+  };
   box.addEventListener('input', () => {
     if (!box.value.trim()) { close(); if (onClear) onClear(); return; }
-    opts = L.matchPlaces(PLACES, box.value); active = opts.length ? 0 : -1; drawOpts();
+    const pt = L.parseCoords(box.value);
+    opts = pt ? [{ point: pt }] : L.matchPlaces(PLACES, box.value); active = opts.length ? 0 : -1; drawOpts();
   });
   box.addEventListener('keydown', (e) => {
     if (ul.hidden) return;
@@ -353,7 +362,8 @@ function wire() {
   });
 }
 
-// The browser's position never leaves the page: it only picks the nearest town in the list.
+// The browser's position never leaves the page: it picks the nearest town in the list, and
+// only 'Use my exact spot' puts the point itself (rounded) into the address.
 const kmWords = (km) => (km < 10 ? `${km.toFixed(1)}${L.NB}km` : `${Math.round(km).toLocaleString('en-US')}${L.NB}km`);
 function nearMe() {
   const note = $('nearNote');
@@ -369,6 +379,15 @@ function nearMe() {
     keep(state.at.label);
     draw();
     note.textContent = `Nearest town of 15,000+ people: ${kmWords(r[1])} from you${r[1] > 30 ? ', so your own sunrise and sunset can be a minute or more away from these' : ''}.`;
+    if (r[1] <= 30) return;
+    // Only on a press does the position go into the page's address, rounded to about 1 km.
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'exactSpot'; b.textContent = 'Use my exact spot';
+    b.addEventListener('click', () => {
+      state.at = L.placeAt(d.places, d.zones, pos.coords.latitude, pos.coords.longitude);
+      $('at').value = state.at.label; keep(state.at.label); draw();
+      note.textContent = 'Times for your own spot, to about a kilometre. The page\'s address now holds it, so a link you share shows it too.';
+    });
+    note.append(' ', b);
   }, (e) => {
     note.textContent = e && e.code === 1 ? 'Location is turned off for this page. Type your town instead.'
       : 'Could not find your location. Type your town instead.';
@@ -405,7 +424,11 @@ async function main() {
   try { [doc, rest] = await loadPlaces([want.at || saved(), want.vs]); } catch (e) { $('mZone').textContent = `Could not load the list of towns (${e.message}). Reload to try again.`; return; }
   PLACES = doc.places; ZONES = doc.zones;
   FULL = rest || Promise.resolve(doc);
-  const find = (label) => { const p = L.placeForLink(PLACES, label); return p ? L.toPlace(p, ZONES) : null; };
+  const find = (label) => {
+    const pt = L.parseCoords(label);
+    if (pt) return L.placeAt(PLACES, ZONES, pt.lat, pt.lon);
+    const p = L.placeForLink(PLACES, label); return p ? L.toPlace(p, ZONES) : null;
+  };
   let mine = null;
   try { mine = L.biggestIn(PLACES, ZONES, Intl.DateTimeFormat().resolvedOptions().timeZone); } catch { /* no zone: London */ }
   state.at = find(want.at) || find(saved()) || (mine && L.toPlace(mine, ZONES)) || find('London, England, United Kingdom');

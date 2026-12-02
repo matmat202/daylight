@@ -279,6 +279,14 @@ export function clockExtremeWords(ex, t) {
 
 // The readout under the year chart, for the day its marker is on: "sunrise 6:03 AM · sunset
 // 8:08 PM · 14 h 05 min". On a phone the day's card is scrolled away when the chart is tapped.
+// A time on the town's clock, dated when it is not on the day shown: in Tromsø on 16 May the
+// sun sets at 00:03 on the 17th, and a bare "12:03 AM" read as a sunset before the 1:32 sunrise.
+export function clockOn(ms, date, tz, t) {
+  if (ms == null) return t(ms);
+  const k = ymdIn(ms, tz);
+  return same(k, date) ? t(ms) : `${t(ms)} on ${dateWords(k).replace(' ', NB)}${k[0] === date[0] ? '' : `${NB}${k[0]}`}`;
+}
+
 export function readoutWords(s, t) {
   if (s.polar === 'day') return 'midnight sun: the sun does not set';
   if (s.polar === 'night') return 'polar night: the sun does not rise';
@@ -366,6 +374,40 @@ export function nearest(places, lat, lon) {
 }
 
 export const toPlace = (p, zones) => ({ label: placeLabel(p), lat: p[P.LAT], lon: p[P.LON], tz: zones[p[P.TZ]] });
+
+// ---- a point, for a place too small for the list (a farm, a trailhead, McMurdo) ------------
+// "-77.85, 166.67", "-77.85 166.67", "77.85 S 166.67 E", "77.85°S, 166.67°E". A letter and a
+// sign together is refused rather than guessed at. Nothing ships a time-zone map, so the
+// point keeps the clock of the nearest listed town, and the card says which town that is.
+const COORD = /^([+\-−]?)(\d{1,3}(?:\.\d+)?) ?([NS])? ?(?:,|;| ) ?([+\-−]?)(\d{1,3}(?:\.\d+)?) ?([EW])?$/i;
+export function parseCoords(s) {
+  const m = COORD.exec(String(s || '').replace(/[°º]/g, ' ').replace(/\s+/g, ' ').trim());
+  if (!m) return null;
+  const val = (sign, n, letter, neg) => {
+    if (sign === '+' && letter) return null;
+    if (sign && sign !== '+' && letter) return null;
+    const v = Number(n);
+    return letter ? (letter.toUpperCase() === neg ? -v : v) : sign && sign !== '+' ? -v : v;
+  };
+  const lat = val(m[1], m[2], m[3], 'S'), lon = val(m[4], m[5], m[6], 'W');
+  if (lat == null || lon == null || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return { lat, lon };
+}
+
+// "77.85° S 166.67° E": no comma, so the readout's short name is the whole point.
+export function coordLabel(lat, lon) {
+  const r = (v) => Math.abs(v).toFixed(2);
+  return `${r(lat)}° ${lat < 0 ? 'S' : 'N'} ${r(lon)}° ${lon < 0 ? 'W' : 'E'}`;
+}
+
+// The page's place for a point, rounded to 0.01° (~1 km, a few seconds of sunrise) so the
+// label, the sums and a reload of the link all name the same spot. Null for an empty list.
+export function placeAt(places, zones, lat, lon) {
+  const k = (v) => Math.round(v * 100) / 100 || 0;
+  const la = k(lat), lo = k(lon), r = nearest(places, la, lo);
+  if (!r) return null;
+  return { label: coordLabel(la, lo), lat: la, lon: lo, tz: zones[r[0][P.TZ]], zoneFrom: { label: placeLabel(r[0]), km: r[1] } };
+}
 
 // ?at=Palo Alto, California, United States&vs=Tromsø, Troms, Norway&d=2026-12-21
 export function encodeState({ at, vs, date, today }) {

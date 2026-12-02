@@ -9,7 +9,7 @@ day length, and tapping it jumps to that day. Add a second town to compare the t
 the polar circles the page says so: Tromsø gets the midnight sun in June and polar night in
 December. The link keeps the towns and the date. A link can also be typed by hand: `?at=tromso` or `?at=London, Ontario` finds the biggest town with that whole name (later parts narrow the region or country), and a link naming no listed town says so rather than opening another in silence. **Use my location** asks your browser where you are and picks the nearest
 listed town (by great-circle distance, so it works near the poles and across the date line),
-saying how far away it is; your position is never sent anywhere. Opened without a link, the page starts on the town you
+saying how far away it is; your position is never sent anywhere. A place too small for the list can be typed, or linked, as its latitude and longitude (`?at=44.46,-110.83`, or `77.85 S 166.67 E`): it keeps the clock of the nearest listed town, which the card names, and when the nearest town is more than 30 km off, **Use my exact spot** puts your rounded position (about 1 km) in the page instead. A sunrise or sunset that falls on another date says so (Tromsø's sunset on 16 May is at 12:03 AM on 17 May). Opened without a link, the page starts on the town you
 picked last on that device (kept in the browser), or else the biggest town in your time zone.
 
 ## How the times are worked out
