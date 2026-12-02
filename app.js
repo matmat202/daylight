@@ -64,7 +64,10 @@ function card(prefix, place, date) {
   $(`${prefix}Light`).textContent = lt.polar === 'day' ? 'Light enough to be outdoors without lamps all night.'
     : lt.polar === 'night' ? 'Dark all day: the sun stays more than 6° below the horizon.'
     : `First light ${t(lt.first)} · last light ${t(lt.last)} (civil twilight, sun 6° below the horizon)`;
-  nowrapped($(`${prefix}Gold`), goldLine(L.goldenOn(date, place), t) + blueLine(L.blueOn(date, place), t));
+  // a band edge past midnight names its date: Tampere's blue light on 21 June comes back "from 12:20 AM on 22 June"
+  const dayEnd = Moon.midnight(L.addDays(date, 1), place.tz);
+  const tOn = (ms) => (ms != null && ms >= dayEnd ? `${t(ms)} on ${L.dateWords(L.addDays(date, 1)).replace(' ', L.NB)}` : t(ms));
+  nowrapped($(`${prefix}Gold`), goldLine(L.goldenOn(date, place), tOn) + blueLine(L.blueOn(date, place), tOn));
   $(`${prefix}Moon`).textContent = moonLine(date, place, t);
   $(`${prefix}Phases`).textContent = Moon.nextFullNew(date, place)
     .map((p, i) => `${i ? '' : 'Next '}${p.name.toLowerCase()} ${L.dateWords(p.date).replace(' ', L.NB)}${p.date[0] === date[0] ? '' : `${L.NB}${p.date[0]}`}`).join(' · ');
