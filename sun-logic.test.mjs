@@ -386,6 +386,22 @@ for (const [label, date, place, rise, set, pct, words] of MOON) {
 }
 const tro = Moon.moonOn([2026, 12, 22], { lat: 69.6496, lon: 18.956, tz: 'Europe/Oslo' });
 eq('Tromsø 22 Dec: the moon is up all day (USNO: continuously above the horizon)', [tro.rise, tro.set, tro.up], [null, null, 'all']);
+// A day with no moonrise (or none at all, near the pole) names the next one. USNO rstt,
+// fetched 2026-12-02: Palo Alto rises 00:58 PST on 2 Dec; Tromsø (CET) stays down 6-12 Dec and
+// rises 13:34 on the 13th, stays up 21-25 Dec and sets 12:41 on the 26th.
+const TRO = { lat: 69.6496, lon: 18.956, tz: 'Europe/Oslo' };
+const NEXT = [
+  ['Palo Alto 1 Dec, no moonrise: next rise', [2026, 12, 1], PA, 'rise', [2026, 12, 2], '2026-12-02T08:58'],
+  ['Tromsø 6 Dec, down all day: next rise', [2026, 12, 6], TRO, 'rise', [2026, 12, 13], '2026-12-13T12:34'],
+  ['Tromsø 12 Dec, its last day down: next rise', [2026, 12, 12], TRO, 'rise', [2026, 12, 13], '2026-12-13T12:34'],
+  ['Tromsø 22 Dec, up all day: next set', [2026, 12, 22], TRO, 'set', [2026, 12, 26], '2026-12-26T11:41'],
+];
+for (const [label, date, place, kind, day, iso] of NEXT) {
+  const n = Moon.nextAfter(date, place, kind);
+  eq(`${label}: local date`, n && n.date, day);
+  atMin(`${label}: time`, n && n.at, iso);
+}
+eq('Tromsø 6 Dec is down all day (USNO: continuously below the horizon)', Moon.moonOn([2026, 12, 6], TRO).up, 'none');
 // aa.usno.navy.mil/api/moon/phases/date, fetched 2026-10-30 (UT, to the minute)
 const ph = Moon.phasesBetween(Date.UTC(2026, 9, 1), Date.UTC(2026, 10, 12));
 eq('principal phases Oct-Nov 2026: names', ph.map((p) => p.name), ['Last quarter', 'New moon', 'First quarter', 'Full moon', 'Last quarter', 'New moon']);

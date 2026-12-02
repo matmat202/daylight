@@ -110,8 +110,16 @@ function blueLine(b, t) {
 function moonLine(date, place, t) {
   const m = Moon.moonOn(date, place), w = Moon.phaseWords(date, place);
   const ev = [['Moonrise', m.rise], ['Moonset', m.set]].filter((e) => e[1] != null).sort((a, b) => a[1] - b[1]);
-  const times = m.up === 'all' ? 'The moon is up all day' : m.up === 'none' ? 'The moon stays below the horizon all day'
-    : [...ev.map(([k, ms], i) => `${i ? k.toLowerCase() : k} ${t(ms)}`), m.rise == null ? 'no moonrise' : m.set == null ? 'no moonset' : null].filter(Boolean).join(' · ');
+  // a day without a rise (or set) says when the next one comes: "no moonrise (next 12:58 AM on 2 December)"
+  const next = (kind) => {
+    const n = Moon.nextAfter(date, place, kind);
+    return n ? `${t(n.at)} on ${L.dateWords(n.date).replace(' ', L.NB)}${n.date[0] === date[0] ? '' : `${L.NB}${n.date[0]}`}` : null;
+  };
+  const after = (kind) => { const n = next(kind); return n ? ` (next ${n})` : ''; };
+  const until = (words, kind) => { const n = next(kind); return n ? `${words}; it next ${kind}s ${n}` : words; };
+  const times = m.up === 'all' ? until('The moon is up all day', 'set')
+    : m.up === 'none' ? until('The moon stays below the horizon all day', 'rise')
+    : [...ev.map(([k, ms], i) => `${i ? k.toLowerCase() : k} ${t(ms)}`), m.rise == null ? `no moonrise${after('rise')}` : m.set == null ? `no moonset${after('set')}` : null].filter(Boolean).join(' · ');
   const lit = `${Math.round(w.lit * 100)}%${L.NB}lit`;
   const phase = w.at ? `${w.name.toLowerCase()} at ${t(w.at)}` : `${w.name.toLowerCase()}, ${lit}`;
   return `${times} · ${phase}`;

@@ -132,6 +132,19 @@ export function moonOn(date, place) {
   return { rise, set, up };
 }
 
+// The next moonrise (kind 'rise') or moonset ('set') after a local date, for a day that has
+// none: { at, date }, `date` the town's own calendar date of `at`, or null if not within
+// 40 days. Above the polar circles the moon can stay down, or up, for about two weeks.
+export function nextAfter(date, place, kind) {
+  let d = date;
+  for (let i = 0; i < 40; i++) {
+    d = nextDay(d);
+    const at = moonOn(d, place)[kind];
+    if (at != null) return { at, date: d };
+  }
+  return null;
+}
+
 // The moon's phase at an instant: `lit` is the illuminated fraction of the disc (0-1),
 // `age` the sun-moon elongation in ecliptic longitude (0 new, 90 first quarter, 180 full).
 export function phaseAt(ms) {
