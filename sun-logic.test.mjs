@@ -556,11 +556,25 @@ if (existsSync(f)) {
   eq('coords: latitude letter in the longitude slot refused', c('77.85 E 166.67 N'), null);
   eq('coords: not a town name', [c('6th of October'), c('12'), c('London'), c(''), c(null)], [null, null, null, null, null]);
   eq('coordLabel: hemispheres', [L.coordLabel(-77.85, 166.67), L.coordLabel(37.4, -122.16)], ['77.85\u00b0\u00a0S 166.67\u00b0\u00a0E', '37.40\u00b0\u00a0N 122.16\u00b0\u00a0W']);
-  eq('coordLabel: the readout\'s short name is the whole point', L.readoutNames(L.coordLabel(1, 2))[0], L.coordLabel(1, 2));
+  eq('coordLabel: the readout\'s short name is the whole point', L.readoutNames(L.coordLabel(1, 2))[0], '1.00\u00b0\u00a0N 2.00\u00b0\u00a0E');
+  // Zero is NORTH and EAST, and so is anything under one degree. Added 2026-12-03: mutwatch
+  // had four unjudged survivors on this one line -- `lat < 0` as `lat <= 0` or `lat < 1`, and
+  // the same two on lon. Every one of them mislabels a real place (Quito and Pontianak sit on
+  // the equator, Greenwich and Accra on the prime meridian), and all four survived because the
+  // only test that used (0, 0) wrote `L.coordLabel(0, 0)` as its OWN expected value -- both
+  // sides move together under the mutant, so it could not fail. Expected strings are literal
+  // here for that reason.
+  eq('coordLabel: the equator and the prime meridian are N and E, not S and W',
+     [L.coordLabel(0, 0), L.coordLabel(0, 51.48), L.coordLabel(51.48, 0)],
+     ['0.00\u00b0\u00a0N 0.00\u00b0\u00a0E', '0.00\u00b0\u00a0N 51.48\u00b0\u00a0E', '51.48\u00b0\u00a0N 0.00\u00b0\u00a0E']);
+  eq('coordLabel: under one degree keeps its hemisphere on both sides of zero',
+     [L.coordLabel(0.5, 0.5), L.coordLabel(-0.5, -0.5)],
+     ['0.50\u00b0\u00a0N 0.50\u00b0\u00a0E', '0.50\u00b0\u00a0S 0.50\u00b0\u00a0W']);
   const pl2 = (name, lat, lon, tz) => [name, '', 'X', lat, lon, 1, tz];
   const pts = L.placeAt([pl2('Far', 0, 10, 0), pl2('Near', 1, 1, 1)], ['Zone/Far', 'Zone/Near'], 0.004, -0.004);
   eq('placeAt: the nearest town gives the zone', [pts.tz, pts.zoneFrom.label], ['Zone/Near', 'Near, X']);
-  eq('placeAt: -0 rounds to 0, so the label says N and E', [pts.lat, pts.lon, pts.label], [0, 0, L.coordLabel(0, 0)]);
+  eq('placeAt: -0 rounds to 0, so the label says N and E', [pts.lat, pts.lon, pts.label],
+     [0, 0, '0.00\u00b0\u00a0N 0.00\u00b0\u00a0E']);
   eq('placeAt: an empty list is nothing', L.placeAt([], [], 0, 0), null);
 }
 
