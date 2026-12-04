@@ -165,6 +165,47 @@ export function yearClock(year, place) {
   return out;
 }
 
+// Every day of one month in the town's calendar, for the month table: { k, wd, rise, set,
+// length, polar, change, clocks }. `change` is the day length against the day before (null
+// when both days are the same polar day or night, as the card leaves it out); `clocks` is
+// { dir: 'forward' | 'back', min } on the first day whose noon is on a new UTC offset, the
+// day a reader sees sunrise jump by an hour.
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export function monthDays(year, month, place) {
+  const out = [];
+  let k = [year, month, 1], prev = sunOn(addDays(k, -1), place), off = wall(prev.noon, place.tz).offset;
+  for (; k[1] === month; k = addDays(k, 1)) {
+    const s = sunOn(k, place), o = wall(s.noon, place.tz).offset;
+    out.push({
+      k, wd: WD[new Date(Date.UTC(k[0], k[1] - 1, k[2])).getUTCDay()],
+      rise: s.rise, set: s.set, length: s.length, polar: s.polar,
+      change: s.polar && prev.polar === s.polar ? null : s.length - prev.length,
+      clocks: o === off ? null : { dir: o > off ? 'forward' : 'back', min: Math.abs(o - off) },
+    });
+    prev = s; off = o;
+  }
+  return out;
+}
+
+// The month table's change column, narrow enough for a phone: "−3:55", "+0:04", "±0:00"
+// (minutes and seconds, as delta() gives them in words).
+export function mss(ms) {
+  const s = Math.round(ms / 1000), a = Math.abs(s);
+  return `${s > 0 ? '+' : s < 0 ? '−' : '±'}${Math.floor(a / 60)}:${String(a % 60).padStart(2, '0')}`;
+}
+
+// How many days after `date` (on the town's calendar) the instant falls: 1 for Tromsø's
+// sunset at 00:03 on 17 May against the 16th, which the table marks "+1" as a timetable would.
+export function dayOffset(ms, date, tz) {
+  const k = ymdIn(ms, tz);
+  return Math.round((Date.UTC(k[0], k[1] - 1, k[2]) - Date.UTC(date[0], date[1] - 1, date[2])) / DAY);
+}
+
+// "The clocks go forward an hour", "…back 30 min" (Lord Howe Island).
+export function clocksWords(c) {
+  return `The clocks go ${c.dir} ${c.min === 60 ? 'an hour' : `${c.min}${NB}min`}`;
+}
+
 // The longest and shortest days of a year: index into yearLengths and the length.
 export function extremes(lengths) {
   let lo = 0, hi = 0;

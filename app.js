@@ -276,6 +276,40 @@ function wireChart() {
   });
 }
 
+// Every day of the shown month for the first town: the numbers a reader planning a trip or a
+// week of evening runs wants side by side, which the chart can only show as a line.
+const months = new Map();
+function monthOf(place, y, m) {
+  const k = `${place.label}|${y}|${m}`;
+  if (!months.has(k)) months.set(k, L.monthDays(y, m, place));
+  return months.get(k);
+}
+function monthTable(date) {
+  const p = state.at, rows = monthOf(p, date[0], date[1]);
+  $('moTitle').textContent = `${L.dateWords([0, date[1], 1]).replace(/^1 /, '')} ${date[0]} in ${p.label.split(', ')[0]}, day by day`;
+  const t = (ms) => L.clock(ms, p.tz);  // a polar row has no times, so none is ever null here
+  const td = (text, cls) => { const c = document.createElement('td'); c.textContent = text; if (cls) c.className = cls; return c; };
+  const out = [];
+  for (const r of rows) {
+    if (r.clocks) { const tr = document.createElement('tr'); tr.className = 'clk'; const c = td(`${L.clocksWords(r.clocks)} on ${L.dateWords(r.k)}.`); c.colSpan = 5; tr.append(c); out.push(tr); }
+    const tr = document.createElement('tr'), b = document.createElement('button'), day = document.createElement('td');
+    b.type = 'button'; b.textContent = `${r.wd} ${r.k[2]}`; b.setAttribute('aria-label', `${r.wd} ${L.dateWords(r.k)}`);
+    b.addEventListener('click', () => setDate(r.k));
+    day.append(b); tr.append(day);
+    if (r.polar) { const c = td(r.polar === 'day' ? 'midnight sun' : 'polar night', 'p'); c.colSpan = 2; tr.append(c); }
+    else tr.append(...[r.rise, r.set].map((ms) => {
+      // a sunset past midnight is marked "+1", as a timetable would, and named in full for a screen reader
+      const c = td(t(ms)), n = L.dayOffset(ms, r.k, p.tz);
+      if (n) { const s = document.createElement('sup'); s.textContent = n > 0 ? `+${n}` : `−${-n}`; s.title = `on ${L.dateWords(L.ymdIn(ms, p.tz))}`; c.append(s); c.setAttribute('aria-label', L.clockOn(ms, r.k, p.tz, t)); }
+      return c;
+    }));
+    tr.append(td(L.hm(r.length)), td(r.change == null ? '' : L.mss(r.change)));
+    if (iso(r.k) === iso(date)) { tr.className = 'on'; tr.setAttribute('aria-current', 'date'); }
+    out.push(tr);
+  }
+  $('moBody').replaceChildren(...out);
+}
+
 function draw() {
   const date = theDate();
   $('date').value = iso(date);
@@ -283,6 +317,7 @@ function draw() {
   $('second').hidden = !state.vs;
   if (state.vs) card('v', state.vs, date);
   drawChart();
+  monthTable(date);
   sync();
 }
 
@@ -442,6 +477,9 @@ async function main() {
   $('at').value = state.at.label;
   if (state.vs) { $('vs').value = state.vs.label; $('vsRow').hidden = false; $('addVs').hidden = true; }
   wire();
+  // the month table opens as it was left
+  try { $('month').open = localStorage.getItem('daylight.month') === 'open'; } catch { /* closed */ }
+  $('month').addEventListener('toggle', () => { try { localStorage.setItem('daylight.month', $('month').open ? 'open' : 'shut'); } catch { /* not kept */ } });
   draw();
   swapIn(rest);
 }

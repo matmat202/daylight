@@ -578,5 +578,46 @@ if (existsSync(f)) {
   eq('placeAt: an empty list is nothing', L.placeAt([], [], 0, 0), null);
 }
 
+// --- the month table ------------------------------------------------------------------
+{
+  const lon = { lat: 51.5085, lon: -0.1257, tz: 'Europe/London' };
+  const mar = L.monthDays(2026, 3, lon);
+  eq('month: March has 31 rows, from the 1st, a Sunday', [mar.length, mar[0].k, mar[0].wd, mar[30].k], [31, [2026, 3, 1], 'Sun', [2026, 3, 31]]);
+  eq('month: a leap February has 29 rows, a common one 28', [L.monthDays(2028, 2, lon).length, L.monthDays(2026, 2, lon).length], [29, 28]);
+  eq('month: weekdays run Tue..Mon in December 2026', L.monthDays(2026, 12, lon).slice(0, 7).map((r) => r.wd), ['Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon']);
+  // USNO rstt, tz=0, fetched 2026-12-04: London 28 March rise 05:45, set 18:27; 29 March rise 05:43, set 18:29
+  atMin('month: London 28 March sunrise (USNO)', mar[27].rise, '2026-03-28T05:45');
+  atMin('month: London 28 March sunset (USNO)', mar[27].set, '2026-03-28T18:27');
+  atMin('month: London 29 March sunrise (USNO)', mar[28].rise, '2026-03-29T05:43');
+  eq('month: the clocks go forward on 29 March and on no other day', mar.map((r, i) => (r.clocks ? [i + 1, r.clocks] : null)).filter(Boolean), [[29, { dir: 'forward', min: 60 }]]);
+  eq('month: and back on 25 October', L.monthDays(2026, 10, lon).map((r, i) => (r.clocks ? [i + 1, r.clocks.dir] : null)).filter(Boolean), [[25, 'back']]);
+  // a change on the 1st is seen against the last day of the month before: the US goes back on Sunday 1 November 2026
+  eq('month: a clock change on the 1st is caught (Palo Alto, 1 November)',
+     L.monthDays(2026, 11, { lat: 37.442, lon: -122.143, tz: 'America/Los_Angeles' }).map((r, i) => (r.clocks ? [i + 1, r.clocks] : null)).filter(Boolean), [[1, { dir: 'back', min: 60 }]]);
+  eq('month: Lord Howe goes back 30 min on 5 April',
+     L.monthDays(2026, 4, { lat: -31.55, lon: 159.08, tz: 'Australia/Lord_Howe' }).map((r, i) => (r.clocks ? [i + 1, r.clocks] : null)).filter(Boolean), [[5, { dir: 'back', min: 30 }]]);
+  eq('month: Chile goes forward on 6 September 2026',
+     L.monthDays(2026, 9, { lat: -33.45, lon: -70.67, tz: 'America/Santiago' }).map((r, i) => (r.clocks ? [i + 1, r.clocks.dir] : null)).filter(Boolean), [[6, 'forward']]);
+  eq('month: clocks words', [L.clocksWords({ dir: 'forward', min: 60 }), L.clocksWords({ dir: 'back', min: 30 })], ['The clocks go forward an hour', 'The clocks go back 30 min']);
+  const d1 = L.monthDays(2026, 12, lon)[0], n30 = L.monthDays(2026, 11, lon)[29];
+  ok('month: change on the 1st is against the last day of the month before', d1.change === d1.length - n30.length && d1.change < 0, [d1.change, n30.length]);
+  ok('month: every change is length minus the row before', mar.slice(1).every((r, i) => r.change === r.length - mar[i].length));
+  const tro = { lat: 69.6496, lon: 18.956, tz: 'Europe/Oslo' }, nov = L.monthDays(2026, 11, tro);
+  eq('month: Tromsø polar night begins 28 November; its first night has a change, the rest none',
+     nov.slice(26).map((r) => [r.k[2], r.polar, r.change === null]), [[27, null, false], [28, 'night', false], [29, 'night', true], [30, 'night', true]]);
+  ok('month: the first polar night loses all of the day before', nov[27].change === -nov[26].length && nov[27].length === 0);
+  eq('month: change as min:s', [L.mss(235e3), L.mss(-235e3), L.mss(4e3), L.mss(0), L.mss(-600e3), L.mss(59.6e3)], ['+3:55', '−3:55', '+0:04', '±0:00', '−10:00', '+1:00']);
+  // USNO rstt, Tromsø, tz=2, fetched 2026-12-04: 15 May sets 23:48; 16 May lists no sunset (it is 00:03 on the 17th)
+  const may = L.monthDays(2026, 5, tro);
+  atMin('month: Tromsø 15 May sunset (USNO)', may[14].set, '2026-05-15T21:48');
+  eq('month: Tromsø sunset on 16 May is a day later; on the 15th it is not; sunrise never is',
+     [L.dayOffset(may[15].set, may[15].k, tro.tz), L.dayOffset(may[14].set, may[14].k, tro.tz), L.dayOffset(may[15].rise, may[15].k, tro.tz)], [1, 0, 0]);
+  eq('month: a day before is -1, across a month and a year', [L.dayOffset(Date.UTC(2026, 11, 31, 12), [2027, 1, 1], 'UTC'), L.dayOffset(Date.UTC(2027, 0, 1, 12), [2026, 12, 31], 'UTC')], [-1, 1]);
+  const mty = L.monthDays(2026, 12, { lat: 25.6866, lon: -100.3161, tz: 'America/Monterrey' });
+  // USNO rstt 2026-12-03, Monterrey, tz=-6: rise 07:12, set 17:50
+  atMin('month: Monterrey 3 December sunrise (USNO)', mty[2].rise, '2026-12-03T13:12');
+  atMin('month: Monterrey 3 December sunset (USNO)', mty[2].set, '2026-12-03T23:50');
+}
+
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
