@@ -607,6 +607,11 @@ if (existsSync(f)) {
      nov.slice(26).map((r) => [r.k[2], r.polar, r.change === null]), [[27, null, false], [28, 'night', false], [29, 'night', true], [30, 'night', true]]);
   ok('month: the first polar night loses all of the day before', nov[27].change === -nov[26].length && nov[27].length === 0);
   eq('month: change as min:s', [L.mss(235e3), L.mss(-235e3), L.mss(4e3), L.mss(0), L.mss(-600e3), L.mss(59.6e3)], ['+3:55', '−3:55', '+0:04', '±0:00', '−10:00', '+1:00']);
+  // A ONE-SECOND change is the only input that separates `s > 0` from `s > 1`, and every
+  // value above picks a round number that agrees with both. Found 2026-12-04 by the equiv
+  // sweep, which read `0 -> 1 @c17` as DIFFERS the moment it could reach mss at all: under
+  // that mutant a one-second gain prints '±0:01', the sign the card uses for "no change".
+  eq('month: a one-second change still carries its sign', [L.mss(1000), L.mss(-1000), L.mss(1999), L.mss(-1999)], ['+0:01', '−0:01', '+0:02', '−0:02']);
   // USNO rstt, Tromsø, tz=2, fetched 2026-12-04: 15 May sets 23:48; 16 May lists no sunset (it is 00:03 on the 17th)
   const may = L.monthDays(2026, 5, tro);
   atMin('month: Tromsø 15 May sunset (USNO)', may[14].set, '2026-05-15T21:48');
