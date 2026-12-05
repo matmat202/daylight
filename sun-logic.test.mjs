@@ -216,6 +216,61 @@ eq('blue hour, Longyearbyen December: never that high', L.blueOn([2026, 12, 21],
 
 eq('golden hour, the North Pole at the equinox: all day', L.goldenOn([2026, 3, 20], { lat: 89.99, lon: 0, tz: 'UTC' }), { kind: 'all' });
 
+// --- where the sun is: rise and set directions, noon height, against USNO celnav ------------
+// api/celnav Hc (geometric altitude of the centre) and Zn (azimuth from north), fetched
+// 2026-12-05, at USNO's own rise, transit and set minutes (api/rstt, tz=0). Any instant
+// tests sunAt, so the Sydney and Palo Alto rows are simply the UTC date's events.
+const SKY = [  // town, place, UTC instant, USNO Hc, USNO Zn
+  ['Monterrey rise', { lat: 25.6751, lon: -100.3185 }, '2026-12-05T13:14', -0.739, 114.632],
+  ['Monterrey noon', { lat: 25.6751, lon: -100.3185 }, '2026-12-05T18:32', 41.89, 180.007],
+  ['Monterrey set', { lat: 25.6751, lon: -100.3185 }, '2026-12-05T23:50', -0.774, 245.325],
+  ['Palo Alto rise', CASES[0][2], '2026-06-21T12:48', -0.829, 59.196],
+  ['Palo Alto noon', CASES[0][2], '2026-06-21T20:10', 75.995, 179.56],
+  ['Palo Alto set', CASES[0][2], '2026-06-21T03:33', -0.879, 300.849],
+  ['Sydney rise', CASES[4][2], '2026-10-26T19:00', -0.896, 105.906],
+  ['Sydney noon, in the north', CASES[4][2], '2026-10-26T01:39', 68.526, 0.123],
+  ['Sydney set', CASES[4][2], '2026-10-26T08:17', -0.731, 254.395],
+  ['Singapore rise', CASES[5][2], '2026-10-26T22:46', -0.898, 102.677],
+  ['Singapore noon', CASES[5][2], '2026-10-26T04:49', 76.271, 180.413],
+  ['Singapore set', CASES[5][2], '2026-10-26T10:51', -0.872, 257.491],
+  ['Reykjavík equinox rise', CASES[3][2], '2026-03-20T07:28', -0.88, 88.461],
+  ['Reykjavík equinox noon', CASES[3][2], '2026-03-20T13:35', 25.845, 180.0],
+  ['Reykjavík equinox set', CASES[3][2], '2026-03-20T19:43', -0.807, 271.853],
+  ['Tromsø midsummer noon', tromso, '2026-06-21T10:46', 43.788, 180.006],
+  ['Tromsø midsummer, solar midnight', tromso, '2026-06-21T22:46', 3.086, 359.979],
+  ['Tromsø midsummer, 22:30', tromso, '2026-06-21T22:30', 3.131, 356.305],
+  ['Tromsø polar night noon', tromso, '2026-12-21T10:43', -3.086, 180.18],
+];
+const angle = (a, b) => Math.abs((((a - b) % 360) + 540) % 360 - 180);
+for (const [label, place, iso, hc, zn] of SKY) {
+  const p = L.sunAt(Date.parse(iso + ':00Z'), place.lat, place.lon);
+  ok(`sun position, ${label}: altitude within 0.05° of USNO`, Math.abs(p.alt - hc) < 0.05, `${p.alt} vs ${hc}`);
+  ok(`sun position, ${label}: azimuth within 0.05° of USNO`, angle(p.az, zn) < 0.05, `${p.az} vs ${zn}`);
+}
+ok('sun position: all 19 USNO points checked', SKY.length === 19, SKY.length);
+// The card's line, end to end through skyOn. Each angle is USNO's rounded, so a date or a
+// zone step gone wrong shows: the sun moves ~0.2° a minute at the horizon.
+const mty = { lat: 25.6751, lon: -100.3185, tz: 'America/Monterrey' };
+eq('sky words, Monterrey 5 Dec', L.skyWords(L.skyOn([2026, 12, 5], mty)),
+  `Sunrise in the ESE${L.NB}(115°), sunset in the WSW${L.NB}(245°) · at noon the sun is 42° up, in the south`);
+eq('sky words, Palo Alto midsummer: north-east to north-west', L.skyWords(L.skyOn([2026, 6, 21], CASES[0][2])),
+  `Sunrise in the ENE${L.NB}(59°), sunset in the WNW${L.NB}(301°) · at noon the sun is 76° up, in the south`);
+eq('sky words, Sydney: the noon sun is in the north', L.skyWords(L.skyOn([2026, 10, 26], CASES[4][2])).split(' · ')[1],
+  'at noon the sun is 69° up, in the north');
+eq('sky words, Tromsø midsummer: midnight sun', L.skyWords(L.skyOn([2026, 6, 21], tromso)),
+  'The sun circles the sky: 44° up at noon, in the south, and 3° at its lowest, in the north, around midnight');
+eq('sky words, Tromsø polar night', L.skyWords(L.skyOn([2026, 12, 21], tromso)),
+  'At noon the sun is still 3° below the horizon, in the south');
+// Quito at the March equinox: the noon sun is within half a degree of the zenith.
+eq('sky words, Quito equinox: overhead', L.skyWords(L.skyOn([2026, 3, 20], { lat: -0.2299, lon: -78.525, tz: 'America/Guayaquil' })).split(' · ')[1],
+  'at noon the sun is straight overhead');
+// The midnight sun's centre can sit a little below 0° geometrically while refraction keeps it
+// up: Tromsø on 19 May is polar day by the 90.833° rule with its lowest point at -0.4° (18 May, the first, -0.6°).
+const tro519 = L.skyOn([2026, 5, 19], tromso);
+ok('sky, Tromsø 19 May: polar day with the centre below 0° at midnight', tro519.low && tro519.low.alt < 0 && tro519.low.alt > -0.833, JSON.stringify(tro519.low));
+ok('sky words, a lowest point below 0° is not printed as above it', L.skyWords(tro519).includes('just clear of the horizon at its lowest'), L.skyWords(tro519));
+eq('compass: 16 points, wrapping at north', [0, 11.2, 11.3, 90, 179, 348.7, 348.8, 359.9, -10].map(L.compass), ['N', 'N', 'NNE', 'E', 'S', 'NNW', 'N', 'N', 'N']);
+
 // --- clocks in the town's own zone ------------------------------------------------------
 const lon = L.sunOn([2026, 3, 29], CASES[2][2]);
 eq('London sunrise in BST, rounded to the minute', L.clock(lon.rise, 'Europe/London', 'en-US'), '6:43 AM');

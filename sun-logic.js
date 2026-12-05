@@ -144,6 +144,44 @@ function bandOn(date, place, high, low) {
   return { kind: 'two', morning: [lo.rise, hi.rise], evening: [hi.set, lo.set] };
 }
 
+// Where the sun is at an instant: the geometric altitude of its centre (no refraction) and
+// its azimuth, degrees clockwise from north. The same two numbers as USNO's celnav Hc and Zn.
+export function sunAt(ms, lat, lon) {
+  const { decl, eot } = solar(ms / DAY + 2440587.5);
+  const ha = (((((ms % DAY) + DAY) % DAY) / 60e3 + eot + 4 * lon) / 4 - 180) * RAD;
+  const p = lat * RAD, d = decl * RAD;
+  const alt = Math.asin(Math.max(-1, Math.min(1, Math.sin(p) * Math.sin(d) + Math.cos(p) * Math.cos(d) * Math.cos(ha)))) * DEG;
+  const az = (Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(p) - Math.tan(d) * Math.cos(p)) * DEG + 540) % 360;
+  return { alt, az };
+}
+
+// Which way the sun rises and sets, and how high it gets at noon. Under the midnight sun
+// `low` is how low it gets tonight (around the solar midnight after noon); otherwise null.
+export function skyOn(date, place) {
+  const s = sunOn(date, place), at = (ms) => sunAt(ms, place.lat, place.lon);
+  return {
+    rise: s.rise == null ? null : at(s.rise).az,
+    set: s.set == null ? null : at(s.set).az,
+    high: at(s.noon),
+    low: s.polar === 'day' ? at(s.noon + DAY / 2) : null,
+  };
+}
+
+const POINTS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+export const compass = (az) => POINTS[Math.round((((az % 360) + 360) % 360) / 22.5) % 16];
+// "Sunrise in the ESE (115°), sunset in the WSW (245°) · at noon the sun is 42° up, in the south"
+export function skyWords(k) {
+  const way = (az) => `${compass(az)}${NB}(${Math.round(az)}°)`;
+  const side = (p) => (p.az > 90 && p.az < 270 ? 'south' : 'north');
+  const deg = (a) => `${Math.round(Math.abs(a))}°`;
+  const noon = k.high.alt >= 89.5 ? 'at noon the sun is straight overhead'
+    : k.high.alt >= 0 ? `at noon the sun is ${deg(k.high.alt)} up, in the ${side(k.high)}`
+    : `at noon the sun is still ${deg(k.high.alt)} below the horizon, in the ${side(k.high)}`;
+  if (k.low) return `The sun circles the sky: ${deg(k.high.alt)} up at noon, in the ${side(k.high)}, and ${Math.round(k.low.alt) > 0 ? deg(k.low.alt) : 'just clear of the horizon'} at its lowest, in the ${side(k.low)}, around midnight`;
+  if (k.rise == null) return noon[0].toUpperCase() + noon.slice(1);
+  return `Sunrise in the ${way(k.rise)}, sunset in the ${way(k.set)} · ${noon}`;
+}
+
 // Day length for every day of a year in the town's calendar, in ms.
 export function yearLengths(year, place) {
   const out = [];
