@@ -679,5 +679,60 @@ if (existsSync(f)) {
   atMin('month: Monterrey 3 December sunset (USNO)', mty[2].set, '2026-12-03T23:50');
 }
 
+// --- the sky line's boundaries (2026-12-05) ---------------------------------------------
+// `bin/mutwatch` scored sun-logic at 373/419 with 14 survivors, and ALL of them sat inside
+// sunAt / skyOn / compass / skyWords -- names the equivalence sweep never reached, so their
+// `same` meant "never run", not "equivalent". With the sweep extended, nine of the fourteen
+// turned out to be real gaps the cases above cannot see: every reading they use comes from
+// a real sun, and a real sun never lands exactly on 90°, 270°, 0° or 89.5°. These are
+// direct calls on the exported function, which is entitled to be given those numbers.
+{
+  const K = (alt, az, rise = 115.4, set = 244.6, low = null) => ({
+    high: { alt, az }, rise, set, low: low === null ? null : { alt: low[0], az: low[1] },
+  });
+  const side = (alt, az) => L.skyWords(K(alt, az)).split(', in the ')[1];
+  // `p.az > 90 && p.az < 270`. Exactly 90 and exactly 270 are NORTH: both comparisons are
+  // strict. 90 as `>=` or 270 as `<=` would turn these two south.
+  eq('sky words: an azimuth of exactly 90° is north, not south', side(42, 90), 'north');
+  eq('sky words: an azimuth of exactly 270° is north, not south', side(42, 270), 'north');
+  // ...and just inside the arc is south, which is what separates 90 from 91 and 270 from 271.
+  eq('sky words: 90.5° is inside the southern arc', side(42, 90.5), 'south');
+  eq('sky words: 269.5° is inside the southern arc', side(42, 269.5), 'south');
+  eq('sky words: 270.5° is outside it again', side(42, 270.5), 'north');
+  eq('sky words: 89.5° is outside it', side(42, 89.5), 'north');
+  // `k.high.alt >= 89.5` -- exactly 89.5 counts as overhead.
+  eq('sky words: a noon altitude of exactly 89.5° reads as straight overhead',
+    L.skyWords(K(89.5, 180)).split(' · ')[1], 'at noon the sun is straight overhead');
+  eq('sky words: 89.49° is not yet overhead',
+    L.skyWords(K(89.49, 180)).split(' · ')[1], 'at noon the sun is 89° up, in the south');
+  // `k.high.alt >= 0` -- exactly 0 is UP, not below; and anything in [0, 1) is still up,
+  // which is what separates `>= 0` from `>= 1`.
+  eq('sky words: a noon altitude of exactly 0° is up, not below the horizon',
+    L.skyWords(K(0, 180)).split(' · ')[1], 'at noon the sun is 0° up, in the south');
+  eq('sky words: 0.4° is up', L.skyWords(K(0.4, 180)).split(' · ')[1],
+    'at noon the sun is 0° up, in the south');
+  eq('sky words: -0.4° is below the horizon', L.skyWords(K(-0.4, 180)).split(' · ')[1],
+    'at noon the sun is still 0° below the horizon, in the south');
+  // `Math.round(k.low.alt) > 0` -- the midnight sun's lowest point is printed as a number
+  // once it rounds to 1°, and as "just clear of the horizon" below that.
+  ok('sky words: a lowest point rounding to 1° is printed as 1°',
+    L.skyWords(K(44, 180, 10, 350, [0.6, 0])).includes('and 1° at its lowest'),
+    L.skyWords(K(44, 180, 10, 350, [0.6, 0])));
+  ok('sky words: a lowest point rounding to 0° is "just clear of the horizon"',
+    L.skyWords(K(44, 180, 10, 350, [0.4, 0])).includes('just clear of the horizon at its lowest'),
+    L.skyWords(K(44, 180, 10, 350, [0.4, 0])));
+  // skyOn takes the midnight sun's lowest point HALF A DAY AFTER noon, not before it. The
+  // two differ by a day of declination, so asserting the exact instant is what catches a
+  // flipped sign -- the words alone round it away.
+  const DAYMS = 86400e3;
+  const noon = L.sunOn([2026, 6, 21], tromso).noon;
+  const k621 = L.skyOn([2026, 6, 21], tromso);
+  eq('skyOn: the midnight sun is measured half a day AFTER noon',
+    [k621.low.alt, k621.low.az], [L.sunAt(noon + DAYMS / 2, tromso.lat, tromso.lon).alt,
+      L.sunAt(noon + DAYMS / 2, tromso.lat, tromso.lon).az]);
+  ok('skyOn: and that is not the same reading as half a day BEFORE noon',
+    L.sunAt(noon - DAYMS / 2, tromso.lat, tromso.lon).alt !== k621.low.alt);
+}
+
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
