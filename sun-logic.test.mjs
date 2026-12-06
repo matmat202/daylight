@@ -264,6 +264,12 @@ eq('sky words, Tromsø polar night', L.skyWords(L.skyOn([2026, 12, 21], tromso))
 // Quito at the March equinox: the noon sun is within half a degree of the zenith.
 eq('sky words, Quito equinox: overhead', L.skyWords(L.skyOn([2026, 3, 20], { lat: -0.2299, lon: -78.525, tz: 'America/Guayaquil' })).split(' · ')[1],
   'at noon the sun is straight overhead');
+// Due north rounds to 360, and 360° is not a bearing anyone writes. Vorkuta (67.509N) on
+// 14 Jul 2026 rises at azimuth 360.0000: before the wrap the page read 'N (360°)'. 14 real
+// place-days in the shipped data hit this; the compass word was always right, only the number.
+eq('sky words: a sun rising due north reads 0°, not 360°',
+  L.skyWords(L.skyOn([2026, 7, 14], { lat: 67.509, lon: 64.067, tz: 'Europe/Moscow' })).split(',')[0],
+  'Sunrise in the N\u00a0(0°)');
 // The midnight sun's centre can sit a little below 0° geometrically while refraction keeps it
 // up: Tromsø on 19 May is polar day by the 90.833° rule with its lowest point at -0.4° (18 May, the first, -0.6°).
 const tro519 = L.skyOn([2026, 5, 19], tromso);

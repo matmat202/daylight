@@ -171,7 +171,9 @@ const POINTS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'S
 export const compass = (az) => POINTS[Math.round((((az % 360) + 360) % 360) / 22.5) % 16];
 // "Sunrise in the ESE (115°), sunset in the WSW (245°) · at noon the sun is 42° up, in the south"
 export function skyWords(k) {
-  const way = (az) => `${compass(az)}${NB}(${Math.round(az)}°)`;
+  // Rounded, 360 is 0: due north. Without the wrap, a sun rising a shade west of north
+  // prints "N (360°)" — 14 real place-days in the shipped data do (Vorkuta 2026-07-14).
+  const way = (az) => `${compass(az)}${NB}(${Math.round(az) % 360}°)`;
   const side = (p) => (p.az > 90 && p.az < 270 ? 'south' : 'north');
   const deg = (a) => `${Math.round(Math.abs(a))}°`;
   const noon = k.high.alt >= 89.5 ? 'at noon the sun is straight overhead'
