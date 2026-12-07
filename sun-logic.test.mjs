@@ -547,6 +547,22 @@ if (existsSync(f)) {
   eq('link: the hinted label opens that town, not its namesake', L.placeForLink(D.places, 'Hayes (near Beckenham), England, United Kingdom'), small);
   eq('link: the bare label still opens the bigger one, as old links did', L.placeForLink(D.places, 'Hayes, England, United Kingdom')[L.P.POP], 93928);
   eq('shipped: a hint never crosses a border', D.places.every((p) => !p[7] || D.places.some((o) => o[0] === p[7] && o[2] === p[2])), true);
+  // the now line and the card must name the same minute: at a town's solar noon the last
+  // event is that day's sunrise and the next its sunset, on every 211th town, every 13th day
+  {
+    let n = 0, off = [];
+    for (let i = 0; i < D.places.length; i += 211) {
+      const p = L.toPlace(D.places[i], D.zones);
+      for (let day = 0; day < 365; day += 13) {
+        const date = L.dayOfYear(2026, day), s = L.sunOn(date, p);
+        if (s.polar) continue;
+        const now = L.sunNow(s.noon, p); n++;
+        const same = (ev, kind, ms) => ev && ev.kind === kind && Math.round(ev.ms / 60e3) === Math.round(ms / 60e3);
+        if (!same(now.last, 'rise', s.rise) || !same(now.next, 'set', s.set)) off.push(`${p.label} ${date.join('-')}`);
+      }
+    }
+    ok(`shipped: the now line names the card's sunrise and sunset (${n} town-days)`, n > 3000 && !off.length, off.slice(0, 3).join('; '));
+  }
 } else ok('shipped: data/places.json exists (run build.py)', false);
 
 // --- nearest's tie-break, and the links placeForLink will and will not open ------------
@@ -738,6 +754,57 @@ if (existsSync(f)) {
       L.sunAt(noon + DAYMS / 2, tromso.lat, tromso.lon).az]);
   ok('skyOn: and that is not the same reading as half a day BEFORE noon',
     L.sunAt(noon - DAYMS / 2, tromso.lat, tromso.lon).alt !== k621.low.alt);
+}
+
+// --- the sun right now ---------------------------------------------------------------------
+// USNO rstt (tz=0), fetched 2026-12-07. `near` is the tolerance: the minute, except on the
+// nights the midnight sun starts and ends, where the sun only grazes the horizon for ~25 min
+// and a hundredth of a degree moves the moment by a minute or two.
+{
+  const pa = { lat: 37.442, lon: -122.143, tz: 'America/Los_Angeles' };
+  const tromso = { lat: 69.6496, lon: 18.956, tz: 'Europe/Oslo' };
+  const sydney = { lat: -33.8679, lon: 151.2073, tz: 'Australia/Sydney' };
+  const near = (name, ev, kind, iso, min = 1) => {
+    const want = Date.parse(iso + ':00Z');
+    ok(name, ev && ev.kind === kind && Math.abs(Math.round(ev.ms / 60e3) * 60e3 - want) <= min * 60e3,
+      `got ${ev && `${ev.kind} ${new Date(ev.ms).toISOString()}`} want ${kind} ${iso}Z ±${min} min`);
+  };
+  const NOW = [
+    // label, place, now (UTC), up, last [kind, UTC, ±min] or null, next [kind, UTC, ±min]
+    ['Palo Alto, evening', pa, '2026-12-07T02:51', false, ['set', '2026-12-07T00:50'], ['rise', '2026-12-07T15:10']],
+    ['Palo Alto, afternoon', pa, '2026-12-06T23:00', true, ['rise', '2026-12-06T15:09'], ['set', '2026-12-07T00:50']],
+    ['Sydney, between UTC days', sydney, '2026-12-06T12:00', false, ['set', '2026-12-06T08:55'], ['rise', '2026-12-06T18:37']],
+    ['Tromsø, polar night', tromso, '2026-12-21T10:00', false, null, ['rise', '2027-01-15T10:35']],
+    ['Tromsø, midnight sun', tromso, '2026-06-21T10:00', true, null, ['set', '2026-07-25T22:36', 2]],
+    // the night the midnight sun starts: set 22:28, up again 22:53; 18 May has no sunrise of its own
+    ['Tromsø, the 25-minute night in May', tromso, '2026-05-17T22:40', false, ['set', '2026-05-17T22:28', 2], ['rise', '2026-05-17T22:53', 2]],
+    ['Tromsø, the 30-minute night in July', tromso, '2026-07-25T22:50', false, ['set', '2026-07-25T22:36', 2], ['rise', '2026-07-25T23:06', 2]],
+  ];
+  for (const [label, place, at, up, last, next] of NOW) {
+    const n = L.sunNow(Date.parse(at + ':00Z'), place);
+    eq(`now, ${label}: up`, n.up, up);
+    if (last) near(`now, ${label}: last`, n.last, last[0], last[1], last[2]); else eq(`now, ${label}: no event since yesterday`, n.last, null);
+    near(`now, ${label}: next`, n.next, next[0], next[1], next[2]);
+  }
+  const H = 3600e3, M = 60e3;
+  eq('away: under a minute', L.awayWords(59e3), 'under a minute');
+  eq('away: one minute', L.awayWords(M), `1${L.NB}min`);
+  eq('away: 59 min', L.awayWords(60 * M - 1), `59${L.NB}min`);
+  eq('away: an hour', L.awayWords(H), `1${L.NB}h 0${L.NB}min`);
+  eq('away: just under two days', L.awayWords(48 * H - 1), `47${L.NB}h 59${L.NB}min`);
+  eq('away: two days', L.awayWords(48 * H), `2${L.NB}days`);
+  eq('away: 35 days', L.awayWords(35 * 24 * H + 3 * H), `35${L.NB}days`);
+  const say = (place, at) => { const ms = Date.parse(at); return L.nowWords(L.sunNow(ms, place), ms, L.ymdIn(ms, place.tz), place.tz, (x) => L.clock(x, place.tz, 'en-US')).replace(/[  ]/g, ' '); };
+  eq('now words: evening', say(pa, '2026-12-07T02:51:00Z'), 'Now 6:51 PM: the sun set 2 h 1 min ago and rises in 12 h 19 min, at 7:10 AM tomorrow.');
+  eq('now words: afternoon', say(pa, '2026-12-06T23:00:00Z'), 'Now 3:00 PM: the sun rose 7 h 51 min ago and sets in 1 h 50 min, at 4:50 PM.');
+  // 4:01:40 PM is "Now 4:01", and the gaps are counted from it, not from 4:02
+  eq('now words: the clock shows the minute begun', say(pa, '2026-12-07T00:01:40Z'), 'Now 4:01 PM: the sun rose 8 h 52 min ago and sets in 49 min, at 4:50 PM.');
+  // the night the midnight sun starts in Tromsø: down for 22 minutes, back up the same night
+  eq('now words: the 25-minute night', say(tromso, '2026-05-17T22:40:00Z'), 'Now 12:40 AM: the sun set 11 min ago and rises in 11 min, at 12:51 AM.');
+  eq('now words: polar night', say(tromso, '2026-12-21T10:00:00Z'),
+    'Now 11:00 AM: the sun stays below the horizon (polar night); it next rises in 25 days, at 11:35 AM on 15 January 2027.');
+  eq('now words: midnight sun', say(tromso, '2026-06-21T10:00:00Z'),
+    'Now 12:00 PM: the sun is up all day and night (midnight sun); it next sets in 35 days, at 12:38 AM on 26 July.');
 }
 
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);

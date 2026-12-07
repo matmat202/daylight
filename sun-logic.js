@@ -368,6 +368,79 @@ export function clockOn(ms, date, tz, t) {
   return same(k, date) ? t(ms) : `${t(ms)} on ${dateWords(k).replace(' ', NB)}${k[0] === date[0] ? '' : `${NB}${k[0]}`}`;
 }
 
+// The sun right now: is it up, when did it last rise or set, and when will it next. Read
+// from the sun's own altitude rather than the day-by-day times, because those pair each
+// sunset with the solar day it belongs to and so drop one event where the midnight sun
+// starts and ends: at Tromsø on 17 May 2026 the sun sets at 22:28 UTC and is back up at
+// 22:53 (USNO), but 18 May is a midnight-sun day with no sunrise of its own.
+// Up means the centre is above -0.833°, the same horizon as ZENITH.
+export const NOW_DAYS = 200, NOW_STEP = 2 * 60e3;
+const upAt = (ms, place) => sunAt(ms, place.lat, place.lon).alt > 90 - ZENITH;
+// the first moment in (from, from + dir * span] at which up/down differs from `from`, to the second
+function flip(from, dir, span, place) {
+  const was = upAt(from, place);
+  for (let a = from, b = from + dir * NOW_STEP; Math.abs(a - from) < span; a = b, b += dir * NOW_STEP) {
+    if (upAt(b, place) === was) continue;
+    while (Math.abs(b - a) > 1e3) { const m = (a + b) / 2; if (upAt(m, place) === was) a = m; else b = m; }
+    return b;
+  }
+  return null;
+}
+// the card's own time for a crossing where it has one (they agree to within a second, but a
+// second either side of :30 rounds to another minute), else the crossing itself
+function snap(x, kind, place) {
+  if (x == null) return null;
+  for (let n = -1; n <= 1; n++) {
+    const t = sunOn(addDays(ymdIn(x, place.tz), n), place)[kind];
+    if (t != null && Math.abs(t - x) < 60e3) return { kind, ms: t };
+  }
+  return { kind, ms: x };
+}
+export function sunNow(ms, place) {
+  const up = upAt(ms, place), d0 = ymdIn(ms, place.tz);
+  let next = flip(ms, 1, 2 * DAY, place);
+  // midnight sun or polar night: skip to the day before the first ordinary one and look there
+  for (let n = 1; next == null && n <= NOW_DAYS; n++) {
+    if (sunOn(addDays(d0, n), place).polar) continue;
+    const from = Math.max(ms, sunOn(addDays(d0, n - 1), place).noon - DAY);
+    if (upAt(from, place) === up) next = flip(from, 1, 3 * DAY, place);
+    break;
+  }
+  const last = flip(ms, -1, 1.5 * DAY, place);
+  return { up, last: snap(last, up ? 'rise' : 'set', place), next: snap(next, up ? 'set' : 'rise', place) };
+}
+
+// "in 42 min", "in 12 h 19 min", "in 54 days": how far off an event is, for the now line.
+export function awayWords(ms) {
+  const min = Math.floor(ms / 60e3);
+  if (min < 1) return 'under a minute';
+  if (min < 60) return `${min}${NB}min`;
+  if (ms < 2 * DAY) return `${Math.floor(min / 60)}${NB}h ${min % 60}${NB}min`;
+  return `${Math.round(ms / DAY)}${NB}days`;
+}
+
+// "Now 6:51 PM: the sun set 2 h 1 min ago and rises in 12 h 19 min, at 7:10 AM tomorrow."
+// `t` formats a time on the town's clock and `date` is today there, so a next event on
+// another day carries its date ("at 12:03 AM on 26 July").
+// Gaps are between the minutes shown, so "set 4:50 PM" and "Now 6:51 PM" read "2 h 1 min ago".
+// Event times round to the nearest minute, as on the card; the clock now is the minute that
+// has begun, as any clock shows it (4:01:40 is "4:01", not "4:02").
+const toMin = (ms) => Math.round(ms / 60e3) * 60e3;
+export function nowWords(n, now, date, tz, t) {
+  const ms = Math.floor(now / 60e3) * 60e3;
+  // tomorrow's sunrise says "tomorrow"; one further off names its date
+  const soon = n.next && same(ymdIn(n.next.ms, tz), addDays(date, 1)) ? `${t(n.next.ms)} tomorrow` : n.next && clockOn(n.next.ms, date, tz, t);
+  const when = n.next ? `, at ${soon}` : '';
+  const go = n.next ? `${n.next.kind === 'rise' ? 'rises' : 'sets'} in ${awayWords(toMin(n.next.ms) - ms)}${when}` : null;
+  const head = `Now ${t(ms)}: `;
+  if (!n.last) {
+    const state = n.up ? 'the sun is up all day and night (midnight sun)' : 'the sun stays below the horizon (polar night)';
+    return `${head}${state}${go ? `; it next ${go}` : ''}.`;
+  }
+  const was = `the sun ${n.last.kind === 'rise' ? 'rose' : 'set'} ${awayWords(ms - toMin(n.last.ms))} ago`;
+  return `${head}${was}${go ? ` and ${go}` : ''}.`;
+}
+
 export function readoutWords(s, t) {
   if (s.polar === 'day') return 'midnight sun: the sun does not set';
   if (s.polar === 'night') return 'polar night: the sun does not rise';

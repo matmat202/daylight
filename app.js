@@ -68,6 +68,7 @@ function card(prefix, place, date) {
   $(`${prefix}Light`).textContent = lt.polar === 'day' ? 'Light enough to be outdoors without lamps all night.'
     : lt.polar === 'night' ? 'Dark all day: the sun stays more than 6° below the horizon.'
     : `First light ${tOn(lt.first)} · last light ${tOn(lt.last)} (civil twilight, sun 6° below the horizon)`;
+  nowLine(prefix, place, date);
   $(`${prefix}Sky`).textContent = L.skyWords(L.skyOn(date, place));
   // a band edge past midnight names its date too: Tampere's blue light on 21 June comes back "from 12:20 AM on 22 June"
   nowrapped($(`${prefix}Gold`), goldLine(L.goldenOn(date, place), tOn) + blueLine(L.blueOn(date, place), tOn));
@@ -80,6 +81,15 @@ function card(prefix, place, date) {
   const change = s.polar && prev.polar === s.polar ? '' : `${L.delta(s.length - prev.length)} on the day before. `;
   $(`${prefix}More`).textContent = `${change}Longest day in ${date[0]}: ${words(ex.longest)}. Shortest: ${words(ex.shortest)}. ${L.clockExtremeWords(clockOf(place, date[0]), t)}`.trim();
   return s;
+}
+
+// "Now 6:51 PM: the sun set 2 h 1 min ago and rises in 12 h 19 min", only on the town's
+// today; the minute timer below keeps it current while the page stays open.
+function nowLine(prefix, place, date) {
+  const el = $(`${prefix}Now`), ms = Date.now();
+  el.hidden = iso(date) !== iso(L.ymdIn(ms, place.tz));
+  if (el.hidden) return;
+  el.textContent = L.nowWords(L.sunNow(ms, place), ms, date, place.tz, (x) => L.clock(x, place.tz));
 }
 
 // Text with \u0001…\u0002 runs that must not wrap. A word joiner did not stop Chromium
@@ -313,6 +323,7 @@ function monthTable(date) {
 
 function draw() {
   const date = theDate();
+  drawnToday = iso(today());
   $('date').value = iso(date);
   card('m', state.at, date);
   $('second').hidden = !state.vs;
@@ -321,6 +332,18 @@ function draw() {
   monthTable(date);
   sync();
 }
+
+// Once a minute: past local midnight a page left on today moves to the new day; otherwise
+// only the now lines change.
+let drawnToday = null;
+function tick() {
+  if (!state.at) return;
+  if (!state.date && drawnToday && iso(today()) !== drawnToday) return draw();
+  nowLine('m', state.at, theDate());
+  if (state.vs) nowLine('v', state.vs, theDate());
+}
+setInterval(tick, 30e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
 function setDate(k) {
   const t = today();
