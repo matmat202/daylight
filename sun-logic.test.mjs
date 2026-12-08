@@ -294,6 +294,25 @@ eq('Palo Alto: longest day 20 or 21 June, shortest 21 or 22 December', [L.dayOfY
 ok('Palo Alto: 14 h 45 min at most, 9 h 34 min at least', Math.abs(yl[ex.longest] - (14 * 60 + 45) * 60e3) < 120e3 && Math.abs(yl[ex.shortest] - (9 * 60 + 34) * 60e3) < 120e3, [L.hm(yl[ex.longest]), L.hm(yl[ex.shortest])]);
 const ty = L.yearLengths(2026, tromso);
 ok('Tromsø: weeks of 24 h and weeks of 0', ty.filter((v) => v === 86400e3).length > 50 && ty.filter((v) => v === 0).length > 40, [ty.filter((v) => v === 86400e3).length, ty.filter((v) => v === 0).length]);
+// --- midnight sun and polar night as spells, not "the longest day: 18 May" ------------------
+// Edges pinned to USNO rstt on the town's own clock (tz=+2 in summer): Longyearbyen is
+// "continuously above the horizon" 19 April through 24 August 2026, with a sunrise on the 18th and 25th.
+const lyb = { lat: 78.2232, lon: 15.6267, tz: 'Arctic/Longyearbyen' };
+const lsp = L.polarSpells(2026, lyb);
+const lday = lsp.filter((x) => x.kind === 'day');
+eq('Longyearbyen: one midnight-sun spell, 19 April – 24 August (USNO)', lday.map((x) => [x.first, x.last, x.days]), [[[2026, 4, 19], [2026, 8, 24], 128]]);
+const tsp = L.polarSpells(2026, tromso);
+eq('Tromsø in words', [L.spellWords(tsp, 'day', 2026), L.spellWords(tsp, 'night', 2026)],
+  ['Midnight sun: 18 May – 25 July (69\u00a0days).', 'Polar night: until 14 January and from 28 November (48\u00a0days in 2026).']);
+eq('Tromsø: the spell days are the 24 h and 0 h days', [tsp.filter((x) => x.kind === 'day').reduce((a, x) => a + x.days, 0), tsp.filter((x) => x.kind === 'night').reduce((a, x) => a + x.days, 0)],
+  [ty.filter((v) => v === 86400e3).length, ty.filter((v) => v === 0).length]);
+eq('Palo Alto: no spells, no words', [L.polarSpells(2026, pa), L.spellWords([], 'day', 2026)], [[], '']);
+const runs = L.spellRuns(['night', 'night', null, 'day', null, 'day', 'day', null, 'night'], 2026);
+eq('spellRuns: a gap ends a run, both year edges flagged', runs.map((x) => [x.kind, x.first[2], x.last[2], x.days, x.edge]),
+  [['night', 1, 2, 2, [true, false]], ['day', 4, 4, 1, [false, false]], ['day', 6, 7, 2, [false, false]], ['night', 9, 9, 1, [false, true]]]);
+eq('spellWords: one day, two spells of a kind', L.spellWords(runs, 'day', 2026), 'Midnight sun: 4 January and 6–7 January (3\u00a0days).');
+eq('spellWords: a run over the whole year', L.spellWords(L.spellRuns(['day', 'day', 'day'], 2026), 'day', 2026), 'Midnight sun: all 2026.');
+eq('spellWords: a single cut day', L.spellWords(L.spellRuns([null, 'night'], 2026), 'night', 2026), 'Polar night: from 2 January (1\u00a0day in 2026).');
 const sy = L.extremes(L.yearLengths(2026, CASES[4][2]));
 eq('Sydney: the longest day is in December', L.dayOfYear(2026, sy.longest)[1], 12);
 // --- the sun-times chart: rise and set on the town's clock, every day -----------------------

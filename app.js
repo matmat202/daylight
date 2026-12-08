@@ -39,6 +39,13 @@ function yearOf(place, y) {
   return years.get(k);
 }
 
+const spells = new Map();
+function spellsOf(place, y) {
+  const k = `${place.label}|${y}`;
+  if (!spells.has(k)) spells.set(k, L.polarSpells(y, place));
+  return spells.get(k);
+}
+
 const clocks = new Map();
 function clockOf(place, y) {
   const k = `${place.label}|${y}`;
@@ -79,7 +86,11 @@ function card(prefix, place, date) {
   const yl = yearOf(place, date[0]), ex = L.extremes(yl);
   const words = (i) => `${L.dateWords(L.dayOfYear(date[0], i))} (${L.hm(yl[i])})`;
   const change = s.polar && prev.polar === s.polar ? '' : `${L.delta(s.length - prev.length)} on the day before. `;
-  $(`${prefix}More`).textContent = `${change}Longest day in ${date[0]}: ${words(ex.longest)}. Shortest: ${words(ex.shortest)}. ${L.clockExtremeWords(clockOf(place, date[0]), t)}`.trim();
+  // under the midnight sun the "longest day" is the first of weeks of 24 h ones: name the spell instead
+  const sp = spellsOf(place, date[0]);
+  const longest = L.spellWords(sp, 'day', date[0]) || `Longest day in ${date[0]}: ${words(ex.longest)}.`;
+  const shortest = L.spellWords(sp, 'night', date[0]) || `${sp.length ? `Shortest day in ${date[0]}` : 'Shortest'}: ${words(ex.shortest)}.`;
+  $(`${prefix}More`).textContent = `${change}${longest} ${shortest} ${L.clockExtremeWords(clockOf(place, date[0]), t)}`.trim();
   return s;
 }
 

@@ -253,6 +253,40 @@ export function extremes(lengths) {
   return { longest: hi, shortest: lo };
 }
 
+// The midnight-sun and polar-night spells of a year: [{ kind: 'day' | 'night', first, last,
+// days }] in order, first/last as [y, m, d], a spell crossing New Year cut at the year's edge.
+// Where these exist, "the longest day" is the first of 69 tied ones (Tromsø: 18 May), which
+// reads as if 18 May were special; the card names the spell instead.
+export function polarSpells(year, place) {
+  const kinds = [];
+  for (let k = [year, 1, 1]; k[0] === year; k = addDays(k, 1)) kinds.push(sunOn(k, place).polar || null);
+  return spellRuns(kinds, year);
+}
+// The runs of one kind in `kinds` (one per day from 1 January, null for a day with a
+// sunrise or sunset). Split out so its edges can be tested on made-up days.
+export function spellRuns(kinds, year) {
+  const out = [];
+  kinds.forEach((kind, i) => {
+    if (!kind) return;
+    const last = out[out.length - 1];
+    if (last && last.kind === kind && last.end === i - 1) { last.end = i; last.days++; } else out.push({ kind, start: i, end: i, days: 1 });
+  });
+  return out.map(({ kind, start, end, days }) => ({ kind, first: dayOfYear(year, start), last: dayOfYear(year, end), days, edge: [start === 0, end === kinds.length - 1] }));
+}
+
+// "Midnight sun: 18 May – 25 July (69 days)." / "Polar night: until 14 January and from
+// 28 November (48 days in 2026)." Empty when the year has no spell of that kind.
+export function spellWords(spells, kind, year) {
+  const runs = spells.filter((s) => s.kind === kind);
+  if (!runs.length) return '';
+  const label = kind === 'day' ? 'Midnight sun' : 'Polar night';
+  const n = runs.reduce((a, s) => a + s.days, 0);
+  if (runs.length === 1 && runs[0].edge[0] && runs[0].edge[1]) return `${label}: all ${year}.`;
+  const span = (s) => s.edge[0] ? `until ${dateWords(s.last)}` : s.edge[1] ? `from ${dateWords(s.first)}` : spanWords(s.first, s.last);
+  const cut = runs.some((s) => s.edge[0] || s.edge[1]);
+  return `${label}: ${runs.map(span).join(' and ')} (${n}${NB}day${n === 1 ? '' : 's'}${cut ? ` in ${year}` : ''}).`;
+}
+
 // The wall clock in zone `tz` at an instant rounded to the minute, as the page shows it:
 // minutes past local midnight, and the zone's offset from UTC in minutes.
 const wallFmt = new Map();
