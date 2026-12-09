@@ -313,6 +313,14 @@ eq('spellRuns: a gap ends a run, both year edges flagged', runs.map((x) => [x.ki
 eq('spellWords: one day, two spells of a kind', L.spellWords(runs, 'day', 2026), 'Midnight sun: 4 January and 6–7 January (3\u00a0days).');
 eq('spellWords: a run over the whole year', L.spellWords(L.spellRuns(['day', 'day', 'day'], 2026), 'day', 2026), 'Midnight sun: all 2026.');
 eq('spellWords: a single cut day', L.spellWords(L.spellRuns([null, 'night'], 2026), 'night', 2026), 'Polar night: from 2 January (1\u00a0day in 2026).');
+// `cut` is `runs.some((s) => s.edge[0] || s.edge[1])` and it decides the " in 2026" suffix.
+// The case above has edge[1] set, so reading edge[0] AS edge[1] still says it. The
+// complement — a spell cut at the START of the year and not the end — is the only input
+// that separates the two, and no real Arctic town gives it alone: each has a spell at both
+// year edges, so `.some` is true either way there (bin/mutate L286, 2026-12-09).
+eq('spellWords: a spell cut at the year\'s start only still counts "in 2026"',
+  L.spellWords(L.spellRuns(['night', 'night', null], 2026), 'night', 2026),
+  'Polar night: until 2 January (2\u00a0days in 2026).');
 const sy = L.extremes(L.yearLengths(2026, CASES[4][2]));
 eq('Sydney: the longest day is in December', L.dayOfYear(2026, sy.longest)[1], 12);
 // --- the sun-times chart: rise and set on the town's clock, every day -----------------------
@@ -581,6 +589,59 @@ if (existsSync(f)) {
       }
     }
     ok(`shipped: the now line names the card's sunrise and sunset (${n} town-days)`, n > 3000 && !off.length, off.slice(0, 3).join('; '));
+  }
+  // ...and that loop skips every polar day (`if (s.polar) continue`), so the polar half of
+  // the now line is only tested against the HAND-WRITTEN Tromsø above — { lat: 69.6496,
+  // lon: 18.956 } — while the page reads places.json, where Tromsø is 69.649, 18.955. Both
+  // print "12:38 AM", but at a latitude where the sun grazes the horizon the literal sits on
+  // the safe side of a minute boundary: with the SHIPPED coordinates, NOW_STEP as 3 min
+  // instead of 2, and the polar-skip loop's `n - 1` as `n - 2`, both move the sentence to
+  // 12:37 AM, and with the literal neither changes anything. Measured 2026-12-09 over 888
+  // shipped towns at |lat| >= 55 and 1,296,480 instants: NOW_STEP = 3 min moves 274 of the
+  // rendered sentences. A fixture that is a near-copy of the shipped datum is not the datum.
+  {
+    const trom = L.toPlace(L.placeByLabel(D.places, 'Tromsø, Troms, Norway'), D.zones);
+    const say = (ms) => L.nowWords(L.sunNow(ms, trom), ms, L.ymdIn(ms, trom.tz), trom.tz,
+      (x) => L.clock(x, trom.tz, 'en-US')).replace(/[\u00a0\u202f]/g, ' ');
+    eq('now words: the SHIPPED Tromsø, mid midnight sun', say(Date.parse('2026-06-21T10:00:00Z')),
+      'Now 12:00 PM: the sun is up all day and night (midnight sun); it next sets in 35 days, at 12:38 AM on 26 July.');
+    eq('now words: the SHIPPED Tromsø, the morning the midnight sun begins', say(Date.parse('2026-05-18T01:00:00Z')),
+      'Now 3:00 AM: the sun rose 2 h 9 min ago and sets in 69 days, at 12:38 AM on 26 July.');
+  }
+  // The Komi towns — 67.5°N on Moscow time, so the clock sits well behind the sun — are
+  // where `sunNow`'s remaining branches are separable on the SHIPPED path. Each case below
+  // is the first witness found by a dense scan (13-minute steps, 79,920 instants over the
+  // two midnight-sun shoulders and both polar-night ends) for one mutant that the suite
+  // could not previously tell from the real thing; the count is how many of those instants
+  // it changed. Without them the whole `sunNow` family reads as guarded when four of its
+  // decisions are not (bin/mutate, 2026-12-09).
+  {
+    const town = (l) => L.toPlace(L.placeByLabel(D.places, l), D.zones);
+    const words = (pl, iso) => { const ms = Date.parse(iso); return L.nowWords(L.sunNow(ms, pl), ms,
+      L.ymdIn(ms, pl.tz), pl.tz, (x) => L.clock(x, pl.tz, 'en-US')).replace(/[\u00a0\u202f]/g, ' '); };
+    const vorkuta = town('Vorkuta, Komi, Russia'), vorgashor = town('Vorgashor, Komi, Russia');
+    // snap()'s upper bound `n <= 1`: the next sunrise belongs to the sunOn record of the day
+    // AFTER its own local date, so dropping n = +1 reports the raw crossing and the minute
+    // moves (8 of 79,920 instants).
+    eq('now words: Vorgashor, a sunrise the NEXT local day\'s record holds',
+      words(vorgashor, '2026-05-25T18:51:00Z'),
+      'Now 9:51 PM: the sun set 1 min ago and rises in 1 h 42 min, at 11:33 PM.');
+    // the `&&` in the polar-skip loop: with `||` the loop runs on an ORDINARY day too and
+    // overwrites a next event that was already found — here 10 h 32 min becomes 11 days
+    // (522 of 79,920).
+    eq('now words: Vorkuta in polar night, the next sunrise is hours away, not days',
+      words(vorkuta, '2026-12-15T21:01:00Z'),
+      'Now 12:01 AM: the sun set 13 h 6 min ago and rises in 10 h 32 min, at 10:33 AM.');
+    // flip()'s scan start `b = from + dir * NOW_STEP`: as `-` the window never leaves `from`,
+    // and the last event collapses to the present minute (268 of 79,920).
+    eq('now words: Vorkuta, the sun set four hours ago, not just now',
+      words(vorkuta, '2026-05-14T21:40:00Z'),
+      'Now 12:40 AM: the sun set 4 h 2 min ago and rises in 2 min, at 12:42 AM.');
+    // the loop's start index `n = 1`: from 2 it skips the first candidate day and invents a
+    // sunset 47 days out on a day that has one (5 of 79,920).
+    eq('now words: Vorkuta on a midnight-sun day says nothing about a sunset',
+      words(vorkuta, '2026-05-28T20:09:00Z'),
+      'Now 11:09 PM: the sun rose 6 min ago.');
   }
 } else ok('shipped: data/places.json exists (run build.py)', false);
 
