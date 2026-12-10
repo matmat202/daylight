@@ -887,5 +887,24 @@ if (existsSync(f)) {
     'Now 12:00 PM: the sun is up all day and night (midnight sun); it next sets in 35 days, at 12:38 AM on 26 July.');
 }
 
+// --- the compared card's day ----------------------------------------------------------------
+// The second card follows its own today (Tromsø is past midnight while Palo Alto is mid-afternoon)
+// unless a date was picked, which is the same calendar day in both. The places are the suite's
+// own Palo Alto / Tromsø constants and the zones GeoNames ships for Kiritimati and Pago Pago.
+{
+  const at = Date.parse('2026-12-09T23:20:00Z');  // 3:20 PM in Palo Alto, 00:20 on the 10th in Tromsø
+  const paDay = L.ymdIn(at, 'America/Los_Angeles');
+  eq('vs day: today is the town\'s own', L.vsDate(null, at, tromso.tz), [2026, 12, 10]);
+  eq('vs day: a picked date holds in both towns', L.vsDate([2026, 6, 21], at, tromso.tz), [2026, 6, 21]);
+  eq('vs day: same day, no words', L.aheadWords(L.vsDate(null, Date.parse('2026-12-09T20:00:00Z'), tromso.tz), L.ymdIn(Date.parse('2026-12-09T20:00:00Z'), 'America/Los_Angeles'), 'Palo Alto'), '');
+  eq('vs day: a day ahead', L.aheadWords(L.vsDate(null, at, tromso.tz), paDay, 'Palo Alto'), ', a day ahead of Palo Alto');
+  eq('vs day: a day behind', L.aheadWords(paDay, L.vsDate(null, at, tromso.tz), 'Tromsø'), ', a day behind Tromsø');
+  // across the month and year end, so a day-of-month subtraction cannot pass
+  eq('vs day: across new year', L.aheadWords([2027, 1, 1], [2026, 12, 31], 'Honolulu'), ', a day ahead of Honolulu');
+  // 25 h apart: at 10:30 UTC it is 00:30 on the 10th in Kiritimati and 23:30 on the 8th in Pago Pago
+  const k = Date.parse('2026-12-09T10:30:00Z');
+  eq('vs day: two days apart', L.aheadWords(L.vsDate(null, k, 'Pacific/Kiritimati'), L.ymdIn(k, 'Pacific/Pago_Pago'), 'Pago Pago'), ', 2 days ahead of Pago Pago');
+}
+
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

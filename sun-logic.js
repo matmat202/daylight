@@ -402,6 +402,21 @@ export function clockOn(ms, date, tz, t) {
   return same(k, date) ? t(ms) : `${t(ms)} on ${dateWords(k).replace(' ', NB)}${k[0] === date[0] ? '' : `${NB}${k[0]}`}`;
 }
 
+// The day a compared town's card shows. A date picked in the box is the same calendar day in
+// both towns; "today" is each town's own today, since at 3:20 PM in Palo Alto it is already
+// 00:20 tomorrow in Tromsø, and Tromsø's yesterday would hide its now line (a 9 h gap is a
+// stale card 9 hours a day; Palo Alto and Tokyo, 17).
+export function vsDate(picked, ms, tz) { return picked || ymdIn(ms, tz); }
+
+// ", a day ahead of Palo Alto" on the compared card's date line when its today is not the
+// main town's; '' when they match. A gap reaches 2 days only across 24+ hours of offset.
+export function aheadWords(date, ref, refName) {
+  const n = Math.round((Date.UTC(date[0], date[1] - 1, date[2]) - Date.UTC(ref[0], ref[1] - 1, ref[2])) / 864e5);
+  if (!n) return '';
+  const days = Math.abs(n) === 1 ? 'a day' : `${Math.abs(n)} days`;
+  return `, ${days} ${n > 0 ? 'ahead of' : 'behind'} ${refName}`;
+}
+
 // The sun right now: is it up, when did it last rise or set, and when will it next. Read
 // from the sun's own altitude rather than the day-by-day times, because those pair each
 // sunset with the solar day it belongs to and so drop one event where the midnight sun

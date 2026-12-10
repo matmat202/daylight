@@ -12,6 +12,7 @@ const state = { at: null, vs: null, date: null }; // date null = today in the to
 
 const today = () => L.ymdIn(Date.now(), state.at.tz);
 const theDate = () => state.date || today();
+const vsDay = () => L.vsDate(state.date, Date.now(), state.vs.tz);
 const iso = (k) => k.map((x, i) => String(x).padStart(i ? 2 : 4, '0')).join('-');
 
 // The town last picked here, so a return visit without a link opens on it. Private browsing
@@ -53,12 +54,12 @@ function clockOf(place, y) {
   return clocks.get(k);
 }
 
-function card(prefix, place, date) {
+function card(prefix, place, date, ahead = '') {
   const s = L.sunOn(date, place);
   $(`${prefix}Name`).textContent = place.label;
   // a typed point has no zone of its own: it borrows the nearest listed town's, and says so
   const from = place.zoneFrom ? `, the zone of ${place.zoneFrom.label.split(', ')[0]}, the nearest listed town (${kmWords(place.zoneFrom.km)} away)` : '';
-  $(`${prefix}Zone`).textContent = `${L.dateWords(date)} ${date[0]} · times in ${zoneName(place.tz, s.noon)}${from}`;
+  $(`${prefix}Zone`).textContent = `${L.dateWords(date)} ${date[0]}${ahead} · times in ${zoneName(place.tz, s.noon)}${from}`;
   const t = (ms) => (ms == null ? '—' : L.clock(ms, place.tz));
   // a time on another date says which: Tromsø's sunset on 16 May is "12:03 AM on 17 May"
   const tOn = (ms) => L.clockOn(ms, date, place.tz, t);
@@ -338,7 +339,8 @@ function draw() {
   $('date').value = iso(date);
   card('m', state.at, date);
   $('second').hidden = !state.vs;
-  if (state.vs) card('v', state.vs, date);
+  // the compared town's today is its own, not the main town's: 00:20 in Tromsø is tomorrow there
+  if (state.vs) { const vd = vsDay(); drawnVs = iso(vd); card('v', state.vs, vd, L.aheadWords(vd, date, state.at.label.split(', ')[0])); }
   drawChart();
   monthTable(date);
   sync();
@@ -346,12 +348,13 @@ function draw() {
 
 // Once a minute: past local midnight a page left on today moves to the new day; otherwise
 // only the now lines change.
-let drawnToday = null;
+let drawnToday = null, drawnVs = null;
 function tick() {
   if (!state.at) return;
   if (!state.date && drawnToday && iso(today()) !== drawnToday) return draw();
+  if (state.vs && iso(vsDay()) !== drawnVs) return draw();
   nowLine('m', state.at, theDate());
-  if (state.vs) nowLine('v', state.vs, theDate());
+  if (state.vs) nowLine('v', state.vs, vsDay());
 }
 setInterval(tick, 30e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
