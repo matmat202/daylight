@@ -1,6 +1,7 @@
 // Daylight — the page. Logic lives in sun-logic.js; this file only reads and draws.
 import * as L from './sun-logic.js';
 import * as Moon from './moon-logic.js';
+import * as Seasons from './seasons.js';
 
 const $ = (id) => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
@@ -83,6 +84,10 @@ function card(prefix, place, date, ahead = '') {
   $(`${prefix}Moon`).textContent = moonLine(date, place, t);
   $(`${prefix}Phases`).textContent = Moon.nextFullNew(date, place)
     .map((p, i) => `${i ? '' : 'Next '}${p.name.toLowerCase()} ${L.dateWords(p.date).replace(' ', L.NB)}${p.date[0] === date[0] ? '' : `${L.NB}${p.date[0]}`}`).join(' · ');
+  // the next solstice or equinox on this town's calendar and clock (USNO's minute; none past 2100)
+  const se = $(`${prefix}Seasons`);
+  se.textContent = Seasons.seasonWords(Seasons.nextSeasons(date, place.tz), date, place.lat, t);
+  se.hidden = !se.textContent;
   const prev = L.sunOn(L.addDays(date, -1), place);
   const yl = yearOf(place, date[0]), ex = L.extremes(yl);
   const words = (i) => `${L.dateWords(L.dayOfYear(date[0], i))} (${L.hm(yl[i])})`;

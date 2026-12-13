@@ -26,6 +26,11 @@ down, and the page calls that a white night (Anchorage, Trondheim, Tampere) rath
 just printing a sunset. Hills, tall buildings and altitude
 can move what you actually see by a few minutes.
 
+Each card also names the next equinox or solstice on the town's own calendar and clock. These are
+the US Naval Observatory's own times (its seasons API, 1900 to 2100), not computed here: the
+December 2026 solstice is 20:50 UT, which is 21 December at 2:50 PM in Monterrey and 22 December
+at 5:50 AM in Tokyo. `node seasons.test.mjs` checks every row against Meeus' series (ch. 27).
+
 Each card also gives moonrise, moonset and the moon's phase. The moon's position is the
 main terms of Meeus' lunar series (*Astronomical Algorithms*, ch. 47), and it rises or sets
 when its centre is at 0.7275 × parallax − 34′, the upper limb on the horizon seen from the
