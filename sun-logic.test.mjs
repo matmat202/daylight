@@ -449,6 +449,11 @@ eq('names are cut at 120', L.decodeState('?at=' + 'y'.repeat(130)).at.length, 12
 const st = { at: 'Palo Alto, California, United States', vs: 'Tromsø, Troms, Norway', date: [2026, 12, 21], today };
 eq('round trip', L.decodeState(L.encodeState(st)), { at: st.at, vs: st.vs, date: [2026, 12, 21] });
 eq('a bad date is dropped', [L.decodeState('?d=2026-02-30').date, L.decodeState('?d=junk').date], [null, null]);
+// ?d= is anchored ^...$, and both anchors were unobserved: '2026-02-30' is a well-formed
+// date the calendar check rejects, and 'junk' holds no date at all, so neither notices an
+// anchor going missing. A REAL date with junk welded to one side is what does.
+eq('a date with junk welded to it is dropped, not parsed out of the middle',
+   [L.decodeState('?d=xx2026-12-26').date, L.decodeState('?d=2026-12-26xx').date], [null, null]);
 
 // --- the moon, against USNO ----------------------------------------------------------------
 // aa.usno.navy.mil/api/rstt/oneday, fetched 2026-10-30 with tz = the town's offset that day;
@@ -558,6 +563,17 @@ if (existsSync(f)) {
   eq('link: a name alone', link('Palo Alto'), 'Palo Alto, California, United States');
   eq('link: the biggest of a shared name', link('london'), 'London, England, United Kingdom');
   eq('link: folded', link('tromso'), 'Tromsø, Troms, Norway');
+  // fold() strips marks and folds letters with /g, and ONE occurrence of either never
+  // observes the flag. Both names below are shipped places. 'Tromsø' does not do it: it has
+  // a single ø. Nor does a two-accent name whose SECOND accent is word-final ('Abéché'
+  // folds to 'abeche' either way, because the orphaned mark becomes a space and trims off) —
+  // the second mark has to be medial, so a dropped /g leaves a gap mid-word.
+  eq('fold: every combining mark goes, not just the first', L.fold('Abū Qurqāş'), 'abu qurqas');
+  eq('fold: every special letter folds, not just the first', L.fold('Głuchołazy'), 'glucholazy');
+  // Same flag, third occurrence: a label has TWO separators, and the shipped-label sweep
+  // below only compares folded labels to each other, so it never notices a surviving comma.
+  eq('fold: every separator run collapses, not just the first',
+     L.fold('Apia, Tuamasaga, Samoa'), 'apia tuamasaga samoa');
   eq('link: narrowed by region', link('London, Ontario'), 'London, Ontario, Canada');
   eq('link: narrowed by country', link('Paris, united'), 'Paris, Texas, United States');
   eq('link: the start of a name is not a town', link('Lon'), null);
@@ -712,6 +728,18 @@ if (existsSync(f)) {
   eq('coords: a sign and a letter refused', [c('-77.85 S 166.67 E'), c('77.85 N -166.67 W')], [null, null]);
   eq('coords: latitude letter in the longitude slot refused', c('77.85 E 166.67 N'), null);
   eq('coords: not a town name', [c('6th of October'), c('12'), c('London'), c(''), c(null)], [null, null, null, null, null]);
+  // COORD is anchored ^...$ and BOTH anchors were unobserved: every input above is either a
+  // clean coordinate or junk with no parsable coordinate inside it, so dropping an anchor
+  // changed no verdict. These two carry a real coordinate WITH junk on one side, which is how
+  // a paste out of a web page or a note actually arrives, and each fails on one anchor only.
+  eq('coords: junk before a real coordinate is refused, not parsed out of the middle',
+     [c('lat 51.5, -0.1'), c('xx12.3N, 4.5E')], [null, null]);
+  eq('coords: junk after a real coordinate is refused too',
+     [c('51.5, -0.1 (London)'), c('12.3N, 4.5E xx')], [null, null]);
+  // The fractional part is \.\d+, not \.\d*: a trailing bare point is not a number. One such
+  // input is needed PER SLOT, because latitude and longitude carry their own copy of it.
+  eq('coords: a bare decimal point is not a number, in either slot',
+     [c('51., -0.1'), c('51.5, -0.')], [null, null]);
   eq('coordLabel: hemispheres', [L.coordLabel(-77.85, 166.67), L.coordLabel(37.4, -122.16)], ['77.85\u00b0\u00a0S 166.67\u00b0\u00a0E', '37.40\u00b0\u00a0N 122.16\u00b0\u00a0W']);
   eq('coordLabel: the readout\'s short name is the whole point', L.readoutNames(L.coordLabel(1, 2))[0], '1.00\u00b0\u00a0N 2.00\u00b0\u00a0E');
   // Zero is NORTH and EAST, and so is anything under one degree. Added 2026-12-03: mutwatch
